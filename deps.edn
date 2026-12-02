@@ -20,7 +20,7 @@
   {:extra-deps {com.anthropic/anthropic-java-vertex {:mvn/version "3.14.0"}}}
 
   :malli
-  {:extra-deps {metosin/malli {:mvn/version "0.20.3"}}}
+  {:extra-deps {metosin/malli {:mvn/version "0.20.4"}}}
 
   :1.10 {:override-deps {org.clojure/clojure {:mvn/version "1.10.3"}}}
   :1.11 {:override-deps {org.clojure/clojure {:mvn/version "1.11.4"}}}
