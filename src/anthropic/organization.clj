@@ -19,6 +19,7 @@
   richest union inputs (inline JWKS keys, Azure external-key configs, match
   claims) also accept a ready SDK object as an escape hatch."
   (:require [anthropic.core]
+            [anthropic.impl.sdk :as sdk]
             [clojure.string :as str])
   (:import (com.anthropic.client AnthropicClient)
            (com.anthropic.core JsonValue ObjectMappers)
@@ -1413,21 +1414,23 @@
   (reduce dynamic-call (beta-organization client)
           (if (string? service) [service] service)))
 (defn- admin-call [client service method params opts]
-  (obj->clj (dynamic-call (admin-service client service)
-                          method (->dynamic-params params opts))))
+  (sdk/obj->clj (sdk/dynamic-call (admin-service client service)
+                                  method (sdk/->dynamic-params params opts))))
 (defn- admin-list [client service params opts]
-  (dynamic-list (admin-service client service)
-                (->dynamic-params params (or opts {}))))
+  (let [page (sdk/dynamic-call (admin-service client service) "list"
+                               (sdk/->dynamic-params params (or opts {})))]
+    (mapv sdk/obj->clj (iterator-seq (sdk/dynamic-call (sdk/dynamic-call page "autoPager") "iterator")))))
 
 (defn- stable-admin-service [client service]
   (reduce dynamic-call (stable-organization client)
           (if (string? service) [service] service)))
 (defn- stable-admin-call [client service method params opts]
-  (obj->clj (dynamic-call (stable-admin-service client service)
-                          method (->dynamic-params params opts))))
+  (sdk/obj->clj (sdk/dynamic-call (stable-admin-service client service)
+                                  method (sdk/->dynamic-params params opts))))
 (defn- stable-admin-list [client service params opts]
-  (dynamic-list (stable-admin-service client service)
-                (->dynamic-params params (or opts {}))))
+  (let [page (sdk/dynamic-call (stable-admin-service client service) "list"
+                               (sdk/->dynamic-params params (or opts {})))]
+    (mapv sdk/obj->clj (iterator-seq (sdk/dynamic-call (sdk/dynamic-call page "autoPager") "iterator")))))
 
 ;; ---- Compliance review ----------------------------------------------------
 
