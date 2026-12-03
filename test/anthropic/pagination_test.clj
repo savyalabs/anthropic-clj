@@ -7,7 +7,7 @@
 
 (deftest stable-batch-lazy-list-uses-stable-service
   (let [batch-service (proxy [com.anthropic.services.blocking.messages.BatchService] []
-                       (list [params]
+                       (list [_params]
                          (throw (ex-info "stable service used" {:result :stable}))))
         stable-service (proxy [com.anthropic.services.blocking.MessageService] []
                          (batches [] batch-service))

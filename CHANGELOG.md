@@ -5,6 +5,17 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-02
+
+### Added
+
+- Wrap beta Bedrock managed agents, sessions, events, threads, memory stores,
+  memories, and memory versions.
+
+### Changed
+
+- Bump `anthropic-java` and the Bedrock/Vertex artifacts to **3.16.0**.
+
 ## [0.53.0] - 2026-11-25
 
 ### Added
