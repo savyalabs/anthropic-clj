@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "0.54.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "0.55.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "0.54.0"]
+[net.clojars.savya/anthropic-clj "0.55.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.16.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.16.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.17.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.17.0) - see `CHANGELOG.md` for the bump history.
 
 ### Bedrock managed agents (beta)
 
@@ -597,7 +597,8 @@ keyword enums.
   `add-`/`list-`/`remove-rbac-group-member(s)` and
   `list-rbac-role-permissions`
 - Analytics: stable summary, user, connector, plugin, skill, artifact, and
-  Chat-project listings; `list-analytics-usage` and `list-analytics-cost` (require
+  Chat-project listings; beta project listings with `list-analytics-projects`;
+  `list-analytics-usage` and `list-analytics-cost` (require
   `:starting-at`; take `:time-bucket-width`, `:group-by`, actor and id filters,
   `:order`, `:order-by`), plus the summary, user, and report listings
 - Claude Tag: `list-claude-tag-bundles`, `get-claude-tag-bundle`,

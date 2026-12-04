@@ -2040,6 +2040,14 @@
       (is (= {:error-code "storage_in_use" :storage-id "est_1"}
              (:error-details (ex-data ex))))))))
 
+(deftest organization-url-fetch-disabled-error-details-in-ex-data
+  (let [ex (normalize
+            (service-ex com.anthropic.models.OrganizationUrlFetchDisabledException
+                        {"type" "invalid_request_error"
+                         "details" {"error_code" "organization_url_fetch_disabled"}}))]
+    (is (= {:error-code "organization_url_fetch_disabled"}
+           (:error-details (ex-data ex))))))
+
 (deftest untyped-error-has-no-error-details
   (let [ex (normalize
             (service-ex com.anthropic.errors.BadRequestException

@@ -210,7 +210,7 @@
                 add-federation-rule-workspace list-federation-rule-workspaces
                 remove-federation-rule-workspace
                 update-workspace-rate-limit update-beta-workspace-rate-limit
-                list-analytics-usage list-analytics-cost
+                list-analytics-projects list-analytics-usage list-analytics-cost
                 add-rbac-group-member list-rbac-group-members remove-rbac-group-member
                 list-rbac-role-permissions list-effective-spend-limits
                 list-spend-limit-increase-requests get-spend-limit-increase-request

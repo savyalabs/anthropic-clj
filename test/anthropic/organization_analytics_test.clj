@@ -35,6 +35,71 @@
       (is (keyword? (get item key))))
     (is (= expected-value (get item value-key)))))
 
+(deftest list-analytics-projects-round-trips
+  (let [item (support/from-json
+              "com.anthropic.models.beta.organization.analytics.BetaAnalyticsSessionProjectActivity"
+              {"project_id" "proj_123"
+               "project_name" "Research"
+               "project_status" "active"
+               "created_at" "2026-09-01T00:00:00Z"
+               "created_by" {"type" "user"
+                             "email_address" "owner@example.com"
+                             "user_id" "usr_123"}
+               "distinct_session_count" 4
+               "distinct_user_count" 2
+               "message_count" 9
+               "attributed_list_price" "1.25"
+               "currency" "USD"
+               "estimated_overage_spend" "0.05"
+               "product" "claude_code"
+               "rbac_group_id" "grp_123"
+               "rbac_group_name" "Researchers"
+               "user_id" "usr_456"})
+        [result params]
+        (support/exercise-path-list!
+         :beta-analytics [beta-analytics-service]
+         "com.anthropic.services.blocking.beta.organization.analytics.ProjectService"
+         "com.anthropic.models.beta.organization.analytics.projects.ProjectListPage"
+         "com.anthropic.models.beta.organization.analytics.projects.ProjectListPageResponse"
+         [item]
+         #(organization/list-analytics-projects
+           % {:date "2026-09-15"
+              :ending-date "2026-09-30"
+              :filter ["product:claude_code"]
+              :group-by [:rbac-group-id :user-id]
+              :limit 25
+              :order :desc
+              :order-by "message_count"
+              :page "project-page"
+              :starting-date "2026-09-01"}))]
+    (is (= "2026-09-15" (str (present (.date params)))))
+    (is (= "2026-09-30" (str (present (.endingDate params)))))
+    (is (= ["product:claude_code"] (vec (present (.filter params)))))
+    (is (= ["rbac_group_id" "user_id"] (enum-values (.groupBy params))))
+    (is (= 25 (present (.limit params))))
+    (is (= "desc" (.asString (present (.order params)))))
+    (is (= "message_count" (present (.orderBy params))))
+    (is (= "project-page" (present (.page params))))
+    (is (= "2026-09-01" (str (present (.startingDate params)))))
+    (is (= [{:project-id "proj_123"
+             :project-name "Research"
+             :project-status :active
+             :created-at "2026-09-01T00:00:00Z"
+             :created-by {:type "user"
+                          :email-address "owner@example.com"
+                          :user-id "usr_123"}
+             :distinct-session-count 4
+             :distinct-user-count 2
+             :message-count 9
+             :attributed-list-price "1.25"
+             :currency "USD"
+             :estimated-overage-spend "0.05"
+             :product "claude_code"
+             :rbac-group-id "grp_123"
+             :rbac-group-name "Researchers"
+             :user-id "usr_456"}]
+           result))))
+
 (deftest analytics-chat-cowork-unified-fields-convert
   (let [summary
         (-> (support/sdk-model

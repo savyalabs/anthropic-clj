@@ -1380,6 +1380,15 @@
   ([client opts] (with-api-errors (analytics-list client ["skills"] SkillListParams opts))))
 (defn list-analytics-artifacts [client opts]
   (with-api-errors (analytics-list client ["artifacts"] ArtifactListParams opts)))
+(defn list-analytics-projects
+  "List beta project analytics. Options: `:date`, `:starting-date`,
+  `:ending-date`, `:filter`, `:group-by` (`:rbac-group-id`/`:user-id`),
+  `:limit`, `:order`, `:order-by`, and `:page`."
+  [client opts]
+  (with-api-errors
+    (beta-analytics-list client ["projects"]
+                         "com.anthropic.models.beta.organization.analytics.projects.ProjectListParams"
+                         opts)))
 (defn list-analytics-usage-report [client opts]
   (with-api-errors (beta-analytics-list client ["usageReport"] "com.anthropic.models.beta.organization.analytics.usagereport.UsageReportListParams" opts)))
 (defn list-analytics-user-usage-report [client opts]
