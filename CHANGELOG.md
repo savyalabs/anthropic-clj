@@ -5,6 +5,16 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-04
+
+### Added
+
+- Wrap beta organization project analytics listings.
+
+### Changed
+
+- Bump `anthropic-java` and the Bedrock/Vertex artifacts to **3.17.0**.
+
 ## [0.54.0] - 2026-12-02
 
 ### Added
