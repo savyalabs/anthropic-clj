@@ -5,6 +5,32 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+First stable release. Breaking changes - including removals required by the
+upstream SDK - bump the major version; new SDK surface bumps the minor version;
+and fixes bump the patch version. The library version is independent of the SDK
+version.
+
+### BREAKING
+
+- Remove beta user-profile `:external-id`, `:external-user-onboarded-at`, and
+  `:trust-grants`, which anthropic-java removed. Use `:programs`,
+  `:external-user-details {:reference-id ... :onboarded-at ...}`, and
+  `:policy-attestations` as applicable.
+
+### Added
+
+- Beta user profiles support `:policy-attestations`, `:enforcement-status`,
+  `:programs`, and enforcement actions; add eligibility-list list, retrieve,
+  and download wrappers.
+- `list-workspaces` accepts `:user-profile-ids`; analytics skill activity maps
+  include `:plugin-id`; new typed error details flow through `:error-details`.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.18.0**.
+
 ## [0.55.0] - 2026-12-04
 
 ### Added

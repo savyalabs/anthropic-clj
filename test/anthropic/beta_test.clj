@@ -1714,9 +1714,12 @@
 
 (deftest user-profile-params
   (let [^UserProfileCreateParams p (->user-profile-create-params
-                                    {:name "Ada" :external-id "ada-1" :metadata {:team "x"}
+                                    {:name "Ada" :metadata {:team "x"}
                                      :workspace-id "ws_1"
-                                     :external-user-onboarded-at "2026-07-04T00:00:00Z"
+                                     :policy-attestations
+                                     {:efs {:type :policy :acknowledged-at "2026-12-07T00:00:00Z"}
+                                      :withdrawn nil}
+                                     :betas [:platform-efs-attestation-2026-11-05]
                                      :external-user-details
                                      {:account-status :active
                                       :country "US"
@@ -1727,10 +1730,15 @@
                                       :reference-id "customer-1"}
                                      :access-type :application})]
     (is (= "Ada" (opt (.name p))))
-    (is (= "ada-1" (opt (.externalId p))))
     (is (= "ws_1" (opt (.workspaceId p))))
-    (is (= "2026-07-04T00:00Z" (str (opt (.externalUserOnboardedAt p)))))
+    (is (= ["platform-efs-attestation-2026-11-05"]
+           (mapv str (opt (.betas p)))))
     (is (= "application" (some-> (.accessType p) opt .asString)))
+    (is (= {:efs {"type" "policy" "acknowledged_at" "2026-12-07T00:00:00Z"}
+            :withdrawn nil}
+           (clojure.walk/keywordize-keys
+            (into {} (map (fn [[k v]] [k (.convert ^JsonValue v Object)]))
+                  (._additionalProperties (opt (.policyAttestations p)))))))
     (let [details (opt (.externalUserDetails p))]
       (is (= "active" (some-> details .accountStatus opt .asString)))
       (is (= "US" (some-> details .country opt)))
@@ -1742,7 +1750,9 @@
   (let [^UserProfileUpdateParams p (->user-profile-update-params "up_1"
                                                                   {:name "Ada L"
                                                                    :workspace-id "ws_2"
-                                                                   :external-user-onboarded-at "2026-07-05T00:00:00Z"
+                                                                   :policy-attestations
+                                                                   {:efs {:type :list :eligibility-list-id "el_1"}}
+                                                                   :betas [:platform-efs-attestation-2026-11-05]
                                                                    :external-user-details
                                                                    {:account-status :suspended
                                                                     :entity-type :non-profit
@@ -1751,22 +1761,31 @@
     (is (= "up_1" (opt (.userProfileId p))))
     (is (= "Ada L" (opt (.name p))))
     (is (= "ws_2" (opt (.workspaceId p))))
-    (is (= "2026-07-05T00:00Z" (str (opt (.externalUserOnboardedAt p)))))
+    (is (= ["platform-efs-attestation-2026-11-05"]
+           (mapv str (opt (.betas p)))))
     (is (= "passthrough" (.asString (opt (.accessType p)))))
+    (is (= {:efs {"type" "list" "eligibility_list_id" "el_1"}}
+           (clojure.walk/keywordize-keys
+            (into {} (map (fn [[k v]] [k (.convert ^JsonValue v Object)]))
+                  (._additionalProperties (opt (.policyAttestations p)))))))
     (let [details (opt (.externalUserDetails p))]
       (is (= "suspended" (some-> details .accountStatus opt .asString)))
       (is (= "non_profit" (some-> details .entityType opt .asString)))
       (is (= "customer-2" (some-> details .referenceId opt)))))
-  (let [^UserProfileCreateParams p (->user-profile-create-params {:relationship :unknown})]
-    (is (not (.isPresent (.externalId p)))))
   (let [^com.anthropic.models.beta.userprofiles.UserProfileListParams p
-        (invoke-private '->user-profile-list-params {:order-by :name :workspace-id "ws_3"})]
+        (invoke-private '->user-profile-list-params {:order-by :name :workspace-id "ws_3"
+                                                      :enforcement-status [:restricted :banned]})]
     (is (= "name" (.asString (opt (.orderBy p)))))
-    (is (= "ws_3" (opt (.workspaceId p)))))
+    (is (= "ws_3" (opt (.workspaceId p))))
+    (is (= ["restricted" "banned"]
+           (mapv #(.asString %) (opt (.enforcementStatus p))))))
   (let [^com.anthropic.models.beta.userprofiles.UserProfileRetrieveParams p
-        (invoke-private '->user-profile-retrieve-params "up_1" {:workspace-id "ws_4"})]
+        (invoke-private '->user-profile-retrieve-params "up_1"
+                        {:workspace-id "ws_4" :betas [:platform-efs-attestation-2026-11-05]})]
     (is (= "up_1" (opt (.userProfileId p))))
-    (is (= "ws_4" (opt (.workspaceId p)))))
+    (is (= "ws_4" (opt (.workspaceId p))))
+    (is (= ["platform-efs-attestation-2026-11-05"]
+           (mapv str (opt (.betas p))))))
   (let [^UserProfileCreateEnrollmentUrlParams p
         (->user-profile-enrollment-url-params "up_1" {:workspace-id "ws_5"})]
     (is (= "up_1" (opt (.userProfileId p))))
@@ -3063,31 +3082,25 @@
 
 (deftest user-profile-response-mapping
   (let [ts (java.time.OffsetDateTime/parse "2026-07-04T00:00:00Z")
-        external-details (-> (com.anthropic.models.beta.userprofiles.BetaUserProfileExternalUserDetails/builder)
-                             (.accountStatus (com.anthropic.models.beta.userprofiles.BetaUserProfileExternalUserDetails$AccountStatus/of "active"))
-                             (.country "US")
-                             (.emailHash "email-sha256")
-                             (.entityType (com.anthropic.models.beta.userprofiles.BetaUserProfileExternalUserDetails$EntityType/of "individual"))
-                             (.nameHash "name-sha256")
-                             (.onboardedAt ts)
-                             (.referenceId "customer-1")
-                             (.build))
-        r (-> (BetaUserProfile/builder)
-              (.id "up_1")
-              (.metadata (-> (com.anthropic.models.beta.userprofiles.BetaUserProfile$Metadata/builder)
-                             (.build)))
-              (.accessType (com.anthropic.models.beta.userprofiles.BetaUserProfile$AccessType/of "passthrough"))
-              (.trustGrants (-> (com.anthropic.models.beta.userprofiles.BetaUserProfile$TrustGrants/builder)
-                                (.putAdditionalProperty "source" (JsonValue/from "admin"))
-                                (.build)))
-              (.name "Ada")
-              (.externalId "ada-1")
-              (.externalUserDetails external-details)
-              (.externalUserOnboardedAt ts)
-              (.type (JsonValue/from "user_profile"))
-              (.createdAt ts)
-              (.updatedAt ts)
-              (.build))
+        r (.convertValue (com.anthropic.core.ObjectMappers/jsonMapper)
+                         {"id" "up_1"
+                          "type" "user_profile"
+                          "name" "Ada"
+                          "metadata" {}
+                          "access_type" "passthrough"
+                          "external_user_details" {"account_status" "active" "country" "US"
+                                                   "email_hash" "email-sha256" "entity_type" "individual"
+                                                   "name_hash" "name-sha256" "onboarded_at" "2026-07-04T00:00:00Z"
+                                                   "reference_id" "customer-1"}
+                          "enforcement_status" "restricted"
+                          "enforcement_actions" [{"type" "restriction" "id" "enf_1"
+                                                  "opened_at" "2026-07-04T00:00:00Z"
+                                                  "reason" "unsupported_region" "action" "verify"}]
+                          "programs" {"efs" {"status" "pending"}}
+                          "policy_attestations" {"efs" {"type" "policy" "accepted" true}}
+                          "created_at" "2026-07-04T00:00:00Z"
+                          "updated_at" "2026-07-04T00:00:00Z"}
+                         BetaUserProfile)
         u (-> (BetaUserProfileEnrollmentUrl/builder)
               (.url "https://example.test/enroll")
               (.expiresAt ts)
@@ -3096,8 +3109,6 @@
         m (user-profile->map r)]
     (is (= "up_1" (:id m)))
     (is (= "Ada" (:name m)))
-    (is (= "ada-1" (:external-id m)))
-    (is (= "2026-07-04T00:00Z" (:external-user-onboarded-at m)))
     (is (= :passthrough (:access-type m)))
     (is (= {:account-status :active
             :country "US"
@@ -3107,7 +3118,12 @@
             :onboarded-at "2026-07-04T00:00Z"
             :reference-id "customer-1"}
            (:external-user-details m)))
-    (is (= {:source "admin"} (:trust-grants m)))
+    (is (= :restricted (:enforcement-status m)))
+    (is (= [{:type :restriction :id "enf_1" :opened-at "2026-07-04T00:00Z"
+             :reason :unsupported-region :action :verify}]
+           (:enforcement-actions m)))
+    (is (= {:efs {:status :pending}} (:programs m)))
+    (is (= {:efs {:type "policy" :accepted true}} (:policy-attestations m)))
     (is (= {:url "https://example.test/enroll"
             :expires-at "2026-07-04T00:00Z"}
            (enrollment-url->map u)))))

@@ -708,6 +708,13 @@
         b (com.anthropic.models.beta.userprofiles.UserProfileListParams/builder)]
     (->list-pagination opts #(.limit b (int %)) #(.page b ^String %)
                        #(.addBeta b ^String %))
+    (when-let [statuses (:enforcement-status opts)]
+      (.enforcementStatus b ^java.util.List
+                          (mapv #(->enum-value % #{:unrestricted :pending :restricted :banned}
+                                                (fn [^String s#]
+                                                  (com.anthropic.models.beta.userprofiles.BetaUserProfileEnforcementStatus/of s#))
+                                                :enforcement-status)
+                                statuses)))
     (when-let [v (:order opts)]
       (let [^com.anthropic.models.beta.userprofiles.UserProfileListParams$Order value
             (->enum-value v #{:asc :desc}
@@ -4254,45 +4261,80 @@
     (when reference-id (.referenceId b ^String reference-id))
     (.build b)))
 
+(defn- ->user-profile-policy-attestations [value]
+  (cond
+    (map? value) (into {}
+                        (map (fn [[k v]] [(if (keyword? k)
+                                             (str/replace (name k) "-" "_")
+                                             (str k))
+                                          (->user-profile-policy-attestations v)]))
+                        value)
+    (sequential? value) (mapv ->user-profile-policy-attestations value)
+    (keyword? value) (str/replace (name value) "-" "_")
+    :else value))
+
+(defn- ->user-profile-create-policy-attestations
+  ^com.anthropic.models.beta.userprofiles.UserProfileCreateParams$PolicyAttestations
+  [policy-attestations]
+  (let [^com.anthropic.models.beta.userprofiles.UserProfileCreateParams$PolicyAttestations$Builder b
+        (com.anthropic.models.beta.userprofiles.UserProfileCreateParams$PolicyAttestations/builder)]
+    (doseq [[k v] (->user-profile-policy-attestations policy-attestations)]
+      (.putAdditionalProperty b ^String k (JsonValue/from v)))
+    (.build b)))
+
+(defn- ->user-profile-update-policy-attestations
+  ^com.anthropic.models.beta.userprofiles.UserProfileUpdateParams$PolicyAttestations
+  [policy-attestations]
+  (let [^com.anthropic.models.beta.userprofiles.UserProfileUpdateParams$PolicyAttestations$Builder b
+        (com.anthropic.models.beta.userprofiles.UserProfileUpdateParams$PolicyAttestations/builder)]
+    (doseq [[k v] (->user-profile-policy-attestations policy-attestations)]
+      (.putAdditionalProperty b ^String k (JsonValue/from v)))
+    (.build b)))
+
 (defn- ->user-profile-create-params ^UserProfileCreateParams
-  [{:keys [name external-id external-user-details external-user-onboarded-at metadata access-type
-           workspace-id]}]
-  (let [b (UserProfileCreateParams/builder)]
+  [{:keys [name external-user-details metadata access-type workspace-id betas]
+    :as req}]
+  (let [^com.anthropic.models.beta.userprofiles.UserProfileCreateParams$Builder b
+        (UserProfileCreateParams/builder)]
     (when name (.name b ^String name))
-    (when external-id (.externalId b ^String external-id))
     (when external-user-details
       (.externalUserDetails b (->user-profile-external-user-details external-user-details)))
-    (when external-user-onboarded-at (.externalUserOnboardedAt b (->offset-date-time external-user-onboarded-at)))
     (when metadata (.metadata b (->user-profile-create-metadata metadata)))
     (when access-type (.accessType b ^UserProfileCreateParams$AccessType
                                     (->enum-value access-type #{:application :passthrough}
                                                   (fn [s#] (UserProfileCreateParams$AccessType/of s#)) :access-type)))
     (when workspace-id (.workspaceId b ^String workspace-id))
+    (when (contains? req :policy-attestations)
+      (.policyAttestations b (->user-profile-create-policy-attestations (:policy-attestations req))))
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
     (.build b)))
 
 (defn- ->user-profile-update-params ^UserProfileUpdateParams
-  [user-profile-id {:keys [name external-id external-user-details external-user-onboarded-at metadata access-type
-                           workspace-id]}]
-  (let [b (UserProfileUpdateParams/builder)]
+  [user-profile-id {:keys [name external-user-details metadata access-type workspace-id betas]
+                    :as changes}]
+  (let [^com.anthropic.models.beta.userprofiles.UserProfileUpdateParams$Builder b
+        (UserProfileUpdateParams/builder)]
     (.userProfileId b ^String user-profile-id)
     (when name (.name b ^String name))
-    (when external-id (.externalId b ^String external-id))
     (when external-user-details
       (.externalUserDetails b (->user-profile-external-user-details external-user-details)))
-    (when external-user-onboarded-at (.externalUserOnboardedAt b (->offset-date-time external-user-onboarded-at)))
     (when metadata (.metadata b (->user-profile-update-metadata metadata)))
     (when access-type (.accessType b ^UserProfileUpdateParams$AccessType
                                     (->enum-value access-type #{:application :passthrough}
                                                   (fn [s#] (UserProfileUpdateParams$AccessType/of s#)) :access-type)))
     (when workspace-id (.workspaceId b ^String workspace-id))
+    (when (contains? changes :policy-attestations)
+      (.policyAttestations b (->user-profile-update-policy-attestations (:policy-attestations changes))))
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
     (.build b)))
 
 (defn- ->user-profile-retrieve-params
   ^com.anthropic.models.beta.userprofiles.UserProfileRetrieveParams
-  [user-profile-id {:keys [workspace-id]}]
+  [user-profile-id {:keys [workspace-id betas]}]
   (let [b (com.anthropic.models.beta.userprofiles.UserProfileRetrieveParams/builder)]
     (.userProfileId b ^String user-profile-id)
     (when workspace-id (.workspaceId b ^String workspace-id))
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
     (.build b)))
 
 (defn- ->user-profile-enrollment-url-params ^UserProfileCreateEnrollmentUrlParams
@@ -4321,40 +4363,53 @@
     (unopt (.onboardedAt details)) (assoc :onboarded-at (str (unopt (.onboardedAt details))))
     (unopt (.referenceId details)) (assoc :reference-id (unopt (.referenceId details)))))
 
+(defn- statuses->keywords [x]
+  (walk/postwalk (fn [v]
+                   (if (and (map? v) (string? (:status v)))
+                     (update v :status ->keyword)
+                     v))
+                 x))
+
 (defn- user-profile->map [^BetaUserProfile r]
-  (cond-> {:id (.id r)
-           :created-at (str (.createdAt r))
-           :updated-at (str (.updatedAt r))
-           :metadata (additional-properties->map (._additionalProperties (.metadata r)))
-           :type (json-type->keyword r)}
-    (unopt (.name r)) (assoc :name (unopt (.name r)))
-    (unopt (.externalId r)) (assoc :external-id (unopt (.externalId r)))
-    (unopt (.externalUserDetails r))
-    (assoc :external-user-details
-           (external-user-details->map (unopt (.externalUserDetails r))))
-    (unopt (.externalUserOnboardedAt r)) (assoc :external-user-onboarded-at (str (unopt (.externalUserOnboardedAt r))))
-    (unopt (.accessType r)) (assoc :access-type (->keyword (.asString ^com.anthropic.models.beta.userprofiles.BetaUserProfile$AccessType (unopt (.accessType r)))))
-    (.trustGrants r) (assoc :trust-grants
-                             (additional-properties->map
-                              (._additionalProperties ^com.anthropic.models.beta.userprofiles.BetaUserProfile$TrustGrants
-                                                       (.trustGrants r))))))
+  (let [m (normalize-model-data (json->clj (JsonValue/from r)))]
+    (cond-> (-> m
+                (assoc :id (.id r)
+                       :created-at (str (.createdAt r))
+                       :updated-at (str (.updatedAt r))
+                       :metadata (additional-properties->map (._additionalProperties (.metadata r)))
+                       :type (json-type->keyword r))
+                (update :access-type ->keyword)
+                (update :enforcement-status ->keyword))
+      (:external-user-details m)
+      (assoc :external-user-details (external-user-details->map (.externalUserDetails r)))
+      (:enforcement-actions m)
+      (update :enforcement-actions
+              (fn [actions]
+                (mapv #(cond-> %
+                         (:type %) (update :type ->keyword)
+                         (:reason %) (update :reason ->keyword)
+                         (:action %) (update :action ->keyword)
+                         (:opened-at %) (update :opened-at (comp str ->offset-date-time))
+                         (:expires-at %) (update :expires-at (comp str ->offset-date-time)))
+                      actions)))
+      (:programs m) (update :programs statuses->keywords))))
 
 (defn- enrollment-url->map [^BetaUserProfileEnrollmentUrl r]
   {:url (.url r)
    :expires-at (str (.expiresAt r))})
 
 (defn create-user-profile
-  "Create a user profile with optional `:name`, `:external-id`, `:metadata`,
-  `:access-type` (`:application` or `:passthrough`), and optional
-  `:external-user-details`, `:external-user-onboarded-at`, and `:workspace-id`.
-  Returns the profile map."
+  "Create a user profile with optional `:name`, `:metadata`, `:access-type`
+  (`:application` or `:passthrough`), `:external-user-details`, `:workspace-id`,
+  `:betas`, and `:policy-attestations`. Policy attestations require the
+  `platform-efs-attestation-2026-11-05` beta."
   [^AnthropicClient client req]
   (with-api-errors
     (user-profile->map (-> (.beta client) (.userProfiles)
                            (.create (->user-profile-create-params req))))))
 
 (defn get-user-profile
-  "Get a user profile by id. Optional `opts` accepts `:workspace-id`."
+  "Get a user profile by id. Optional `opts` accepts `:workspace-id` and `:betas`."
   ([^AnthropicClient client ^String user-profile-id]
    (get-user-profile client user-profile-id {}))
   ([^AnthropicClient client ^String user-profile-id opts]
@@ -4363,8 +4418,9 @@
                             (.retrieve (->user-profile-retrieve-params user-profile-id opts)))))))
 
 (defn list-user-profiles
-  "List user profiles with optional `:limit`, `:order`, `:order-by`, `:page`,
-  `:workspace-id`, and `:betas`."
+  "List user profiles with optional `:enforcement-status` (a seq of
+  `:unrestricted`, `:pending`, `:restricted`, or `:banned`), `:limit`, `:order`,
+  `:order-by`, `:page`, `:workspace-id`, and `:betas`."
   ([^AnthropicClient client] (list-user-profiles client {}))
   ([^AnthropicClient client opts]
    (with-api-errors
@@ -4373,13 +4429,96 @@
        (mapv user-profile->map (.autoPager p))))))
 
 (defn update-user-profile
-  "Update a user profile's `:name`, `:external-id`, `:metadata`,
-  `:access-type` (`:application` or `:passthrough`),
-  `:external-user-details`, `:external-user-onboarded-at`, or `:workspace-id`."
+  "Update a user profile's `:name`, `:metadata`, `:access-type`
+  (`:application` or `:passthrough`), `:external-user-details`, `:workspace-id`,
+  `:betas`, or `:policy-attestations`. Policy attestations require the
+  `platform-efs-attestation-2026-11-05` beta."
   [^AnthropicClient client ^String user-profile-id changes]
   (with-api-errors
     (user-profile->map (-> (.beta client) (.userProfiles)
                            (.update (->user-profile-update-params user-profile-id changes))))))
+
+(def ^:private policy-attestation-beta "platform-efs-attestation-2026-11-05")
+
+(defn- ->eligibility-list->map
+  [^com.anthropic.models.beta.userprofiles.eligibilitylists.BetaEligibilityList r]
+  {:id (.id r)
+   :type (json-type->keyword r)
+   :created-at (str (.createdAt r))
+   :policy (.policy r)
+   :file {:sha256 (.sha256 (.file r))
+          :size-bytes (.sizeBytes (.file r))}})
+
+(defn- ->eligibility-list-list-params
+  ^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListListParams
+  [{:keys [policy limit page workspace-id betas]}]
+  (when-not policy (missing-key! :policy))
+  (let [^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListListParams$Builder b
+        (com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListListParams/builder)]
+    (.policy b ^String (if (keyword? policy) (name policy) policy))
+    (when limit (.limit b (int limit)))
+    (when page (.page b ^String page))
+    (when workspace-id (.workspaceId b ^String workspace-id))
+    (.addBeta b ^String policy-attestation-beta)
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
+    (.build b)))
+
+(defn- ->eligibility-list-retrieve-params
+  ^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListRetrieveParams
+  [eligibility-list-id {:keys [workspace-id betas]}]
+  (let [^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListRetrieveParams$Builder b
+        (com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListRetrieveParams/builder)]
+    (.eligibilityListId b ^String eligibility-list-id)
+    (when workspace-id (.workspaceId b ^String workspace-id))
+    (.addBeta b ^String policy-attestation-beta)
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
+    (.build b)))
+
+(defn- ->eligibility-list-download-params
+  ^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListDownloadParams
+  [eligibility-list-id {:keys [workspace-id betas]}]
+  (let [^com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListDownloadParams$Builder b
+        (com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListDownloadParams/builder)]
+    (.eligibilityListId b ^String eligibility-list-id)
+    (when workspace-id (.workspaceId b ^String workspace-id))
+    (.addBeta b ^String policy-attestation-beta)
+    (doseq [beta (->beta-names betas)] (.addBeta b ^String beta))
+    (.build b)))
+
+(defn list-eligibility-lists
+  "List eligibility lists for required `:policy`; optional `opts` accepts
+  `:limit`, `:page`, `:workspace-id`, and `:betas`. Sends the required
+  `platform-efs-attestation-2026-11-05` beta automatically."
+  [^AnthropicClient client opts]
+  (with-api-errors
+    (let [^com.anthropic.services.blocking.beta.userprofiles.EligibilityListService service
+          (-> (.beta client) (.userProfiles) (.eligibilityLists))
+          p (.list service (->eligibility-list-list-params opts))]
+      (mapv ->eligibility-list->map (.autoPager p)))))
+
+(defn get-eligibility-list
+  "Retrieve an eligibility list by id. Optional `opts` accepts `:workspace-id`
+  and `:betas`; the required attestation beta is sent automatically."
+  ([^AnthropicClient client ^String eligibility-list-id]
+   (get-eligibility-list client eligibility-list-id {}))
+  ([^AnthropicClient client ^String eligibility-list-id opts]
+   (with-api-errors
+     (let [^com.anthropic.services.blocking.beta.userprofiles.EligibilityListService service
+           (-> (.beta client) (.userProfiles) (.eligibilityLists))]
+       (->eligibility-list->map
+        (.retrieve service (->eligibility-list-retrieve-params eligibility-list-id opts)))))))
+
+(defn download-eligibility-list
+  "Download an eligibility-list file by id, returning the open `HttpResponse`.
+  Optional `opts` accepts `:workspace-id` and `:betas`; the required attestation
+  beta is sent automatically. The caller closes the response."
+  ([^AnthropicClient client ^String eligibility-list-id]
+   (download-eligibility-list client eligibility-list-id {}))
+  ([^AnthropicClient client ^String eligibility-list-id opts]
+   (with-api-errors
+     (let [^com.anthropic.services.blocking.beta.userprofiles.EligibilityListService service
+           (-> (.beta client) (.userProfiles) (.eligibilityLists))]
+       (.download service (->eligibility-list-download-params eligibility-list-id opts))))))
 
 (defn create-enrollment-url
   "Create an enrollment URL for a user profile. Returns `{:url ...

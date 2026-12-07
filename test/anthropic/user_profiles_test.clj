@@ -190,3 +190,58 @@
     (is (= {:url "https://claude.ai/enroll/xyz" :expires-at "2026-10-05T00:00Z"
             :type :user-profile-action-url}
            result))))
+
+(deftest beta-eligibility-lists-round-trip-and-send-required-beta
+  (let [captured (atom {})
+        item (support/from-json
+              "com.anthropic.models.beta.userprofiles.eligibilitylists.BetaEligibilityList"
+              {"id" "el_1" "type" "eligibility_list" "policy" "efs"
+               "created_at" "2026-12-07T00:00:00Z"
+               "file" {"sha256" "abc" "size_bytes" 42}})
+        response (support/proxy-service
+                  (Class/forName "com.anthropic.core.http.HttpResponse")
+                  (fn [method _]
+                    (case method
+                      "statusCode" 200
+                      "body" (java.io.ByteArrayInputStream. (.getBytes "eligibility"))
+                      "close" nil
+                      nil)))
+        page-service (support/proxy-service
+                      (Class/forName "com.anthropic.services.blocking.beta.userprofiles.EligibilityListService")
+                      (fn [_ _] nil))
+        service (support/proxy-service
+                 (Class/forName "com.anthropic.services.blocking.beta.userprofiles.EligibilityListService")
+                 (fn [method args]
+                   (case method
+                     "list" (let [params (first args)]
+                              (swap! captured assoc :list params)
+                              (support/list-page
+                               "com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListListPage"
+                               "com.anthropic.models.beta.userprofiles.eligibilitylists.EligibilityListListPageResponse"
+                               page-service params [item]))
+                     "retrieve" (do (swap! captured assoc :retrieve (first args)) item)
+                     "download" (do (swap! captured assoc :download (first args)) response)
+                     nil)))
+        user-profiles (support/proxy-service
+                       (Class/forName "com.anthropic.services.blocking.beta.UserProfileService")
+                       (fn [method _] (when (= method "eligibilityLists") service)))
+        client (beta-user-profiles-client user-profiles)
+        listed (beta/list-eligibility-lists client {:policy "efs" :limit 2 :page "next"
+                                                     :workspace-id "ws_1"})
+        retrieved (beta/get-eligibility-list client "el_1" {:workspace-id "ws_1"})
+        downloaded (beta/download-eligibility-list client "el_1" {:workspace-id "ws_1"})]
+    (is (= [{:id "el_1" :type :eligibility-list :policy "efs"
+             :created-at "2026-12-07T00:00Z"
+             :file {:sha256 "abc" :size-bytes 42}}]
+           listed))
+    (is (= (first listed) retrieved))
+    (is (identical? response downloaded))
+    (doseq [params (vals @captured)]
+      (is (= ["platform-efs-attestation-2026-11-05"]
+             (mapv str (present (.betas params))))))
+    (is (= "efs" (.policy (:list @captured))))
+    (is (= 2 (present (.limit (:list @captured)))))
+    (is (= "next" (present (.page (:list @captured)))))
+    (is (= "ws_1" (present (.workspaceId (:list @captured)))))
+    (is (= "el_1" (present (.eligibilityListId (:retrieve @captured)))))
+    (is (= "el_1" (present (.eligibilityListId (:download @captured)))))))
