@@ -326,6 +326,13 @@
        :office-metrics :skill-name}
      :skill-name "stub" [])))
 
+(deftest analytics-skill-activity-includes-plugin-id
+  (let [activity (-> (support/sdk-model "com.anthropic.models.organization.analytics.AnalyticsSkillActivity")
+                     (.toBuilder)
+                     (.pluginId "plugin_1")
+                     (.build))]
+    (is (= "plugin_1" (:plugin-id (#'organization/obj->clj activity))))))
+
 (deftest list-analytics-artifacts-round-trips
   (let [[result params]
         (support/exercise-list!

@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "0.55.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.0.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "0.55.0"]
+[net.clojars.savya/anthropic-clj "1.0.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,22 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.17.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.17.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.18.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.18.0) - see `CHANGELOG.md` for the bump history.
+
+## Versioning
+
+From 1.0.0, breaking changes - including removals forced by the upstream SDK - bump
+the major version; new SDK surface bumps the minor version; and fixes bump the
+patch version. The library version is independent of the SDK version.
+
+### Upgrading to 1.0.0
+
+Beta user-profile `:external-id`, `:external-user-onboarded-at`, and
+`:trust-grants` were removed because anthropic-java 3.18.0 removed them. Use
+`:programs`, `:external-user-details {:reference-id ... :onboarded-at ...}`, and
+`:policy-attestations` as the applicable replacements. Policy attestations use
+the `platform-efs-attestation-2026-11-05` beta; pass it through `:betas` on
+beta user-profile requests.
 
 ### Bedrock managed agents (beta)
 
@@ -520,8 +535,9 @@ maps-in/maps-out shape and error contract as `anthropic.core`:
   `anthropic.organization/update-compliance-settings`)
 - organization workspaces, with beta data-residency geo values returned as
   keywords
-- user profiles (including `:external-user-onboarded-at`, `:order-by`, and
-  `:workspace-id`), `delete-user-profile`, and `create-user-profile-action-url`
+- user profiles (including `:policy-attestations`, `:enforcement-status`,
+  `:programs`, `:order-by`, and `:workspace-id`), `delete-user-profile`,
+  `create-user-profile-action-url`, and eligibility-list list/retrieve/download
 - webhook payload parsing (including verified header-based unwrapping)
 
 ```clojure
@@ -588,7 +604,7 @@ keyword enums.
 - Workspace rate limits: `list-workspace-rate-limits`,
   `update-workspace-rate-limit` (`{:limits [{:type :requests-per-minute :value 100}]}`),
   and the beta twin `update-beta-workspace-rate-limit`
-- Workspaces: `list-workspaces` accepts `:ids` to filter by workspace ID
+- Workspaces: `list-workspaces` accepts `:ids` and `:user-profile-ids` filters
 - Spend limits: `list-spend-limits` takes `:workspace-id` and `:scope-type`
   (including `:usage-tier`); spend-limit maps report usage-tier scopes
 - Stable spend-limit administration: `list-effective-spend-limits` and

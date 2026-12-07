@@ -2040,6 +2040,15 @@
       (is (= {:error-code "storage_in_use" :storage-id "est_1"}
              (:error-details (ex-data ex))))))))
 
+(deftest storage-capacity-reached-error-details-in-ex-data
+  (let [ex (normalize
+            (service-ex com.anthropic.models.beta.organization.externalstorage.BetaStorageCapacityReachedException
+                        {"type" "invalid_request_error"
+                         "details" {"error_code" "storage_capacity_reached"
+                                    "storage_id" "est_1"}}))]
+    (is (= {:error-code "storage_capacity_reached" :storage-id "est_1"}
+           (:error-details (ex-data ex))))))
+
 (deftest organization-url-fetch-disabled-error-details-in-ex-data
   (let [ex (normalize
             (service-ex com.anthropic.models.OrganizationUrlFetchDisabledException
