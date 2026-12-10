@@ -637,6 +637,59 @@
              :metrics {:requests 12 :output-tokens 300}}]
            result))))
 
+(deftest analytics-claude-project-fields-build-and-round-trip
+  (let [usage-item (support/from-json
+                    "com.anthropic.models.beta.organization.analytics.usage.BetaAnalyticsUsageItem"
+                    {"starting_at" "2026-10-01T00:00:00Z"
+                     "ending_at" "2026-10-02T00:00:00Z"
+                     "group" {"claude_project_id" "proj_1"
+                              "tags" {"environment" "production"}}
+                     "metrics" {"requests" 12}})
+        cost-item (support/from-json
+                   "com.anthropic.models.beta.organization.analytics.cost.BetaAnalyticsCostItem"
+                   {"starting_at" "2026-10-01T00:00:00Z"
+                    "ending_at" "2026-10-02T00:00:00Z"
+                    "group" {"claude_project_id" "proj_1"
+                             "tags" {"environment" "production"}}
+                    "amount" "1.25" "currency" "USD"})
+        opts {:starting-at "2026-10-01T00:00:00Z"
+              :claude-project-ids ["proj_1" "proj_2"]
+              :tags {:claude-project {"environment" ["production" "staging"]}}
+              :group-by [:claude-project-id]}
+        [usage-result usage-params]
+        (support/exercise-path-list!
+         :beta-analytics [beta-analytics-service]
+         "com.anthropic.services.blocking.beta.organization.analytics.UsageService"
+         "com.anthropic.models.beta.organization.analytics.usage.UsageListPage"
+         "com.anthropic.models.beta.organization.analytics.usage.UsageListPageResponse"
+         [usage-item]
+         #(organization/list-analytics-usage % opts))
+        [cost-result cost-params]
+        (support/exercise-path-list!
+         :beta-analytics [beta-analytics-service]
+         "com.anthropic.services.blocking.beta.organization.analytics.CostService"
+         "com.anthropic.models.beta.organization.analytics.cost.CostListPage"
+         "com.anthropic.models.beta.organization.analytics.cost.CostListPageResponse"
+         [cost-item]
+         #(organization/list-analytics-cost % opts))]
+    (doseq [params [usage-params cost-params]]
+      (is (= ["proj_1" "proj_2"] (vec (present (.claudeProjectIds params)))))
+      (is (= ["claude_project_id"] (enum-values (.groupBy params))))
+      (is (= ["production" "staging"]
+             (vec (.values (._additionalProperties
+                            (present (.claudeProject (present (.tags params)))))
+                           "environment")))))
+    (is (= [{:starting-at "2026-10-01T00:00:00Z"
+             :ending-at "2026-10-02T00:00:00Z"
+             :group {:claude-project-id "proj_1" :tags {:environment "production"}}
+             :metrics {:requests 12}}]
+           usage-result))
+    (is (= [{:starting-at "2026-10-01T00:00:00Z"
+             :ending-at "2026-10-02T00:00:00Z"
+             :group {:claude-project-id "proj_1" :tags {:environment "production"}}
+             :amount "1.25" :currency "USD"}]
+           cost-result))))
+
 (deftest list-analytics-cost-builds-params
   (let [[result params]
         (support/exercise-list!

@@ -5,6 +5,20 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10
+
+### Added
+
+- Wrap beta Claude.ai project tag retrieval and updates, project tag-key
+  listings and retrieval, and project tag-value listings and creation.
+- Support Claude.ai project and project-tag filters and groupings in beta usage
+  and cost analytics.
+- Return telemetry destination `:delivery-health :traces` data.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.20.0**.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added

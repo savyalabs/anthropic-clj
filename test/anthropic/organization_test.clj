@@ -213,6 +213,8 @@
                 remove-federation-rule-workspace
                 update-workspace-rate-limit update-beta-workspace-rate-limit
                 list-analytics-projects list-analytics-usage list-analytics-cost
+                get-project-tags update-project-tags list-project-tag-keys get-project-tag-key
+                list-project-tag-values create-project-tag-value
                 add-rbac-group-member list-rbac-group-members remove-rbac-group-member
                 list-rbac-role-permissions list-effective-spend-limits
                 list-spend-limit-increase-requests get-spend-limit-increase-request

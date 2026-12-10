@@ -59,6 +59,7 @@
                      "connectors" :connectors
                      "connectorRequests" :connector-requests
                      "connectorRequestBlocks" :connector-request-blocks
+                     "apps" :apps
                      "ipAllowlist" :ip-allowlist}
                     organization-method))))
            "compliance" (:compliance services)

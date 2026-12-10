@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.1.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.2.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.1.0"]
+[net.clojars.savya/anthropic-clj "1.2.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.19.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.19.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.20.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.20.0) - see `CHANGELOG.md` for the bump history.
 
 ## Versioning
 
@@ -616,7 +616,12 @@ keyword enums.
   Chat-project listings; beta project listings with `list-analytics-projects`;
   `list-analytics-usage` and `list-analytics-cost` (require
   `:starting-at`; take `:time-bucket-width`, `:group-by`, actor and id filters,
-  `:order`, `:order-by`), plus the summary, user, and report listings
+  `:claude-project-ids`, `:tags {:claude-project {"key" ["value"]}}`,
+  `:order`, `:order-by`; `:group-by` accepts `:claude-project-id`), plus the
+  summary, user, and report listings
+- Claude.ai project tags: `get-`/`update-project-tags`,
+  `list-`/`get-project-tag-keys`, and
+  `list-`/`create-project-tag-values`
 - Claude Tag: `list-claude-tag-bundles`, `get-claude-tag-bundle`,
   `get-`/`update-claude-tag-bundle-repositories` and
   `get-`/`update-claude-tag-bundle-plugins`,
@@ -654,7 +659,9 @@ keyword enums.
 
 (org/list-analytics-usage client {:starting-at "2026-10-01T00:00:00Z"
                                   :time-bucket-width :day
-                                  :group-by [:model]})
+                                  :claude-project-ids ["proj_123"]
+                                  :tags {:claude-project {"environment" ["production"]}}
+                                  :group-by [:model :claude-project-id]})
 ```
 
 ## Bedrock and Vertex

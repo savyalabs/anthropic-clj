@@ -1362,6 +1362,42 @@
   (dynamic-list (reduce dynamic-call (dynamic-call (beta-organization client) "analytics") path)
                 (->dynamic-params params (or opts {}))))
 
+(defn- ->analytics-project-tags
+  "Build the nested query-parameter-backed `:tags` value used by the beta
+  usage and cost endpoints. Scalars are accepted as one tag value; sequences
+  retain all requested values."
+  [params-class tags]
+  (let [tags-class (Class/forName (str params-class "$Tags"))]
+    (if (instance? tags-class tags)
+      tags
+      (let [tags-builder (dynamic-static-call tags-class "builder")
+            project-tags (:claude-project tags)]
+        (when project-tags
+          (let [project-class (Class/forName (str params-class "$Tags$ClaudeProject"))
+                project-builder (dynamic-static-call project-class "builder")
+                query-values (into {}
+                                   (map (fn [[key value]]
+                                          [(if (keyword? key) (->wire key) (str key))
+                                           (mapv #(if (keyword? %) (->wire %) (str %))
+                                                 (if (sequential? value) value [value]))]))
+                                   project-tags)]
+            (dynamic-call project-builder "additionalProperties" query-values)
+            (dynamic-call tags-builder "claudeProject"
+                          (dynamic-call project-builder "build"))))
+        (dynamic-call tags-builder "build")))))
+
+(defn- beta-analytics-list-with-project-tags [client path params opts]
+  (let [opts (or opts {})
+        tags (:tags opts)
+        request (->dynamic-params params (dissoc opts :tags))
+        request (if (some? tags)
+                  (let [builder (dynamic-call request "toBuilder")]
+                    (dynamic-call builder "tags" (->analytics-project-tags params tags))
+                    (dynamic-call builder "build"))
+                  request)]
+    (dynamic-list (reduce dynamic-call (dynamic-call (beta-organization client) "analytics") path)
+                  request)))
+
 (defn list-analytics-summaries [client opts]
   (with-api-errors (analytics-list client ["summaries"] SummaryListParams opts)))
 (defn list-analytics-users
@@ -1408,14 +1444,80 @@
   `:exclude-deleted-users`, `:order`, `:order-by`, `:limit`, and `:page`."
   [client opts]
   (when-not (:starting-at opts) (missing-key! :starting-at))
-  (with-api-errors (beta-analytics-list client ["usage"] "com.anthropic.models.beta.organization.analytics.usage.UsageListParams" opts)))
+  (with-api-errors (beta-analytics-list-with-project-tags client ["usage"] "com.anthropic.models.beta.organization.analytics.usage.UsageListParams" opts)))
 (defn list-analytics-cost
   "List cost analytics buckets. Takes the same options as
   `list-analytics-usage`; `:group-by` also accepts `:cost-type` and
   `:token-type`, and `:order-by` is `:amount`, `:list-amount`, or `:time`."
   [client opts]
   (when-not (:starting-at opts) (missing-key! :starting-at))
-  (with-api-errors (beta-analytics-list client ["cost"] "com.anthropic.models.beta.organization.analytics.cost.CostListParams" opts)))
+  (with-api-errors (beta-analytics-list-with-project-tags client ["cost"] "com.anthropic.models.beta.organization.analytics.cost.CostListParams" opts)))
+
+;; ---- Beta Claude.ai project tags ------------------------------------------
+
+(declare ^:private admin-call admin-list)
+
+(def ^:private app-admin-params "com.anthropic.models.beta.organization.apps.")
+
+(defn get-project-tags
+  "Retrieve the tag values assigned to a Claude.ai project. Options include `:betas`."
+  ([client claude-project-id] (get-project-tags client claude-project-id {}))
+  ([client claude-project-id opts]
+   (when-not claude-project-id (missing-key! :claude-project-id))
+   (with-api-errors
+     (admin-call client ["apps" "projects" "tags"] "retrieve"
+                 (str app-admin-params "projects.tags.TagRetrieveParams")
+                 (assoc opts :claude-project-id claude-project-id)))))
+
+(defn update-project-tags
+  "Replace the tag values assigned to a Claude.ai project. `changes` requires `:tags`."
+  [client claude-project-id changes]
+  (when-not claude-project-id (missing-key! :claude-project-id))
+  (when-not (:tags changes) (missing-key! :tags))
+  (with-api-errors
+    (admin-call client ["apps" "projects" "tags"] "update"
+                (str app-admin-params "projects.tags.TagUpdateParams")
+                (assoc changes :claude-project-id claude-project-id))))
+
+(defn list-project-tag-keys
+  "List project tag keys. Options: `:include-archived`, `:limit`, `:page`, `:betas`."
+  ([client] (list-project-tag-keys client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-list client ["apps" "projectTagKeys"]
+                 (str app-admin-params "projecttagkeys.ProjectTagKeyListParams") opts))))
+
+(defn get-project-tag-key
+  "Retrieve a project tag key. Options include `:betas`."
+  ([client project-tag-key-id] (get-project-tag-key client project-tag-key-id {}))
+  ([client project-tag-key-id opts]
+   (when-not project-tag-key-id (missing-key! :project-tag-key-id))
+   (with-api-errors
+     (admin-call client ["apps" "projectTagKeys"] "retrieve"
+                 (str app-admin-params "projecttagkeys.ProjectTagKeyRetrieveParams")
+                 (assoc opts :project-tag-key-id project-tag-key-id)))))
+
+(defn list-project-tag-values
+  "List values for a project tag key. Options: `:include-archived`, `:limit`,
+  `:page`, `:prefix`, `:betas`."
+  ([client project-tag-key-id] (list-project-tag-values client project-tag-key-id {}))
+  ([client project-tag-key-id opts]
+   (when-not project-tag-key-id (missing-key! :project-tag-key-id))
+   (with-api-errors
+     (admin-list client ["apps" "projectTagKeys" "values"]
+                 (str app-admin-params "projecttagkeys.values.ValueListParams")
+                 (assoc opts :project-tag-key-id project-tag-key-id)))))
+
+(defn create-project-tag-value
+  "Create a permitted value for a project tag key. Options include `:betas`."
+  ([client project-tag-key-id value] (create-project-tag-value client project-tag-key-id value {}))
+  ([client project-tag-key-id value opts]
+   (when-not project-tag-key-id (missing-key! :project-tag-key-id))
+   (when-not value (missing-key! :value))
+   (with-api-errors
+     (admin-call client ["apps" "projectTagKeys" "values"] "create"
+                 (str app-admin-params "projecttagkeys.values.ValueCreateParams")
+                 (assoc opts :project-tag-key-id project-tag-key-id :value value)))))
 
 (defn- admin-service
   "The beta organization service at `service`: one accessor name, or a path

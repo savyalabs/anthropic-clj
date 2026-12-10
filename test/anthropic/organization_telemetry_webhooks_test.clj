@@ -35,7 +35,10 @@
     "endpoint_url" "https://otel.example.com/v1"
     "header_names" ["Authorization"]
     "delivery_health" {"last_error" nil "last_error_at" nil
-                       "last_success_at" "2026-10-02T08:05:00Z"}
+                       "last_success_at" "2026-10-02T08:05:00Z"
+                       "traces" {"last_error" "collector unavailable"
+                                 "last_error_at" "2026-10-02T08:06:00Z"
+                                 "last_success_at" "2026-10-02T08:05:30Z"}}
     "state" {"type" "enabled"}
     "traces" {"enabled" true "content_mode" "redacted"
               "endpoint_url" nil "max_content_bytes" 2048}
@@ -102,7 +105,11 @@
     (is (= {:type :include :workspace-ids ["wrkspc_1"]} (:workspaces result)))
     (is (= {:enabled true :content-mode :redacted :max-content-bytes 2048 :endpoint-url nil}
            (:traces result)))
-    (is (= "2026-10-02T08:05:00Z" (get-in result [:delivery-health :last-success-at])))))
+    (is (= "2026-10-02T08:05:00Z" (get-in result [:delivery-health :last-success-at])))
+    (is (= {:last-error "collector unavailable"
+            :last-error-at "2026-10-02T08:06:00Z"
+            :last-success-at "2026-10-02T08:05:30Z"}
+           (get-in result [:delivery-health :traces])))))
 
 (deftest list-telemetry-destinations-builds-params
   (let [[result params]
