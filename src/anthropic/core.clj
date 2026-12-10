@@ -536,7 +536,17 @@
 
 (def ^:private server-tool-types
   #{:web-search :web-fetch :code-execution :bash :text-editor :memory
-    :tool-search})
+    :tool-search :wait})
+
+(defn- ->wait-tool-20261101 [t]
+  (let [^com.anthropic.models.messages.WaitTool20261101$Builder b
+        (com.anthropic.models.messages.WaitTool20261101/builder)]
+    (.name b (JsonValue/from (:name t)))
+    (when-let [max-wait-seconds (:max-wait-seconds t)]
+      (.maxWaitSeconds b (long max-wait-seconds)))
+    (when-let [cache-control (:cache-control t)]
+      (.cacheControl b ^CacheControlEphemeral (->cache-control cache-control)))
+    (.build b)))
 
 (defn- ->web-search-tool ^WebSearchTool20260318
   [{:keys [max-uses allowed-domains blocked-domains user-location response-inclusion] :as t}]
@@ -894,6 +904,10 @@
                    (throw (anthropic-error :unsupported-tool-search-variant
                                            "Unsupported tool-search variant"
                                            {:variant (:variant t)}))))
+    :wait (do
+            (when-not (= "20261101" (->version-string (:version t)))
+              (unsupported-server-tool-version :wait (:version t)))
+            (ToolUnion/ofWaitTool20261101 (->wait-tool-20261101 t)))
     (throw (anthropic-error :unsupported-server-tool
                             "Unsupported server tool type"
                             {:type type}))))
@@ -910,6 +924,7 @@
                    (throw (anthropic-error :unsupported-tool-search-variant
                                            "Unsupported tool-search variant"
                                            {:variant (:variant t)}))))
+    :wait (MessageCountTokensTool/ofWaitTool20261101 (->wait-tool-20261101 t))
     (MessageCountTokensTool/ofTool (->custom-tool t))))
 
 (defn- server-tool? [t] (contains? server-tool-types (keyword (:type t))))
@@ -1041,6 +1056,10 @@
                    (.content ^ToolResultBlockParam$Builder b content-str)
                    (when (contains? blk :is-error)
                      (.isError ^ToolResultBlockParam$Builder b (boolean (:is-error blk))))
+                   (when-let [status (:status blk)]
+                     (.status ^ToolResultBlockParam$Builder b
+                              (com.anthropic.models.messages.ToolResultBlockParam$Status/of
+                               (name status))))
                    (when cache-control (.cacheControl ^ToolResultBlockParam$Builder b (->cache-control cache-control)))
                    (ContentBlockParam/ofToolResult (.build b)))
     :tool-use (let [b (-> (ToolUseBlockParam/builder)

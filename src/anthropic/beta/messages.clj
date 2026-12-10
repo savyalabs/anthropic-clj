@@ -367,6 +367,9 @@
                      (.content b ^String (:content blk))
                      (.contentAsJson b (walk/stringify-keys (:content blk))))
                    (when (contains? blk :is-error) (.isError b (boolean (:is-error blk))))
+                   (when-let [status (:status blk)]
+                     (.status b (com.anthropic.models.beta.messages.BetaToolResultBlockParam$Status/of
+                                 (name status))))
                    (when cache-control (.cacheControl b (->cache-control cache-control)))
                    (BetaContentBlockParam/ofToolResult (.build b)))
     :tool-addition (let [^BetaRequestToolAdditionBlock$Builder b
@@ -552,7 +555,16 @@
 (def ^:private server-tool-types
   #{:web-search :web-fetch :code-execution :bash :text-editor :memory
     :tool-search :computer-use :advisor :mcp-toolset :browser-toolset
-    :computer-toolset})
+    :computer-toolset :wait})
+
+(defn- ->wait-tool-20261101 [t]
+  (let [b (com.anthropic.models.beta.messages.BetaWaitTool20261101/builder)]
+    (.name b (JsonValue/from (:name t)))
+    (when-let [max-wait-seconds (:max-wait-seconds t)]
+      (.maxWaitSeconds b (long max-wait-seconds)))
+    (when-let [cache-control (:cache-control t)]
+      (.cacheControl b (->cache-control cache-control)))
+    (.build b)))
 
 (defn- ->web-search-tool ^BetaWebSearchTool20260318
   [{:keys [max-uses allowed-domains blocked-domains user-location response-inclusion] :as t}]
@@ -1027,6 +1039,8 @@
       :mcp-toolset (BetaToolUnion/ofMcpToolset (->mcp-toolset t))
       :browser-toolset (BetaToolUnion/ofBrowserToolset20260801 (->browser-toolset t))
       :computer-toolset (BetaToolUnion/ofComputerToolset20260801 (->computer-toolset t))
+      :wait (BetaToolUnion/ofWaitTool20261101
+             (->wait-tool-20261101 (validate-tool-version family t "20261101")))
       (throw (ex-info "Unsupported server tool type" {:anthropic/error :unsupported-server-tool :type type})))))
 
 (defn- ->count-tool ^MessageCountTokensParams$Tool [{:keys [type] :as t}]
@@ -1058,6 +1072,8 @@
                           (->browser-toolset t))
         :computer-toolset (MessageCountTokensParams$Tool/ofBetaComputerToolset20260801
                            (->computer-toolset t))
+        :wait (MessageCountTokensParams$Tool/ofBetaWaitTool20261101
+               (->wait-tool-20261101 (validate-tool-version family t "20261101")))
         (MessageCountTokensParams$Tool/ofBeta (->custom-tool t))))))
 
 (defn- server-tool? [t]

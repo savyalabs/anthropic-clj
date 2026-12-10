@@ -35,21 +35,34 @@
                          "rbacGroups" :rbac-groups
                          "rbacRoles" :rbac-roles} method)))))
     (beta [_]
-      (reify BetaService
-        (organization [_]
-          (reify OrganizationService
-            (analytics [_] (or (:beta-analytics services) (:analytics services)))
-            (spendLimits [_] (:spend-limits services))
-            (rbacGroups [_] (:rbac-groups services))
-            (rbacRoles [_] (:rbac-roles services))
-            (plugins [_] (:plugins services))
-            (pluginMarketplaces [_] (:plugin-marketplaces services))
-            (claudeCode [_] (:claude-code services))
-            (claudeTag [_] (:claude-tag services))
-            (telemetryDestinations [_] (:telemetry-destinations services))
-            (webhooks [_] (:webhooks services))
-            (workspaces [_] (:workspaces services))
-            (users [_] (:users services))))))))
+      (proxy-service
+       BetaService
+       (fn [method _]
+         (case method
+           "organization"
+           (proxy-service
+            OrganizationService
+            (fn [organization-method _]
+              (get services
+                   ({"analytics" :beta-analytics
+                     "spendLimits" :spend-limits
+                     "rbacGroups" :rbac-groups
+                     "rbacRoles" :rbac-roles
+                     "plugins" :plugins
+                     "pluginMarketplaces" :plugin-marketplaces
+                     "claudeCode" :claude-code
+                     "claudeTag" :claude-tag
+                     "telemetryDestinations" :telemetry-destinations
+                     "webhooks" :webhooks
+                     "workspaces" :workspaces
+                     "users" :users
+                     "connectors" :connectors
+                     "connectorRequests" :connector-requests
+                     "connectorRequestBlocks" :connector-request-blocks
+                     "ipAllowlist" :ip-allowlist}
+                    organization-method))))
+           "compliance" (:compliance services)
+           nil))))))
 
 (defn stable-client
   "Builds a client whose GA services are supplied by services map."
@@ -145,7 +158,7 @@
                    (when (contains? #{"create" "retrieve" "update" "delete" "set" "list" "remove"
                                       "add" "approve" "deny" "test" "regenerateSigningSecret" "signOut"
                                       "validateArchive" "validateRepository"} method)
-                     (reset! captured (first args)))
+                     (reset! captured (last args)))
                    (if (fn? response) (response args) response))))
 
 (defn path-service
@@ -183,6 +196,17 @@
   [root interfaces leaf-interface response invoke]
   (let [captured (atom nil)
         service (leaf-service leaf-interface response captured)]
+    [(invoke (beta-client {root (path-service interfaces service)})) @captured]))
+
+(defn exercise-path-args!
+  "Like exercise-path!, but also returns the exact SDK method name and arguments."
+  [root interfaces leaf-interface response invoke]
+  (let [captured (atom nil)
+        service (proxy-service
+                 (Class/forName leaf-interface)
+                 (fn [method args]
+                   (reset! captured [method args])
+                   (if (fn? response) (response args) response)))]
     [(invoke (beta-client {root (path-service interfaces service)})) @captured]))
 
 (defn exercise-path-list!
