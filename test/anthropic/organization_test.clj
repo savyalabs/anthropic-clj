@@ -253,3 +253,186 @@
     (is (= "ab" (call String "valueOf" (char-array "ab"))))
     (is (= "true" (call String "valueOf" true)))
     (is (re-find #"^java.lang.Object@" (call String "valueOf" (Object.))))))
+
+(deftest sdk-3-19-organization-admin-params-preserve-every-field
+  (let [->params (private-fn '->dynamic-params)
+        connectors (->params "com.anthropic.models.beta.organization.connectors.ConnectorListParams"
+                             {:created-at-gt "2026-01-01T00:00:00Z"
+                              :created-at-gte "2026-01-02T00:00:00Z"
+                              :created-at-lt "2026-01-03T00:00:00Z"
+                              :created-at-lte "2026-01-04T00:00:00Z"
+                              :directory-connector-ids ["dc_1"] :enabled false
+                              :installation-source :admin :limit 10 :organization-id "org_1"
+                              :page "page_1" :betas ["beta"]})
+        approve (->params "com.anthropic.models.beta.organization.connectorrequests.ConnectorRequestApproveParams"
+                           {:directory-connector-id "dc_1" :betas ["beta"]})
+        block (->params "com.anthropic.models.beta.organization.connectorrequestblocks.ConnectorRequestBlockSetParams"
+                         {:directory-connector-id "dc_1" :betas ["beta"]})
+        allowlist (->params "com.anthropic.models.beta.organization.ipallowlist.IpAllowlistUpdateParams"
+                             {:ip-ranges ["10.0.0.0/8"] :ip-ranges-version "v1" :betas ["beta"]})]
+    (is (= false (.orElse (.enabled connectors) nil)))
+    (is (= :admin (keyword (.asString (.orElse (.installationSource connectors) nil)))))
+    (is (= "dc_1" (.orElse (.directoryConnectorId approve) nil)))
+    (is (= "dc_1" (.orElse (.directoryConnectorId block) nil)))
+    (is (= ["10.0.0.0/8"] (vec (.ipRanges allowlist))))
+    (is (= "v1" (.ipRangesVersion allowlist)))))
+
+(deftest sdk-3-19-organization-admin-operations-reach-sdk-services
+  (let [connector-options {:created-at-gt "2026-01-01T00:00:00Z"
+                           :created-at-gte "2026-01-02T00:00:00Z"
+                           :created-at-lt "2026-01-03T00:00:00Z"
+                           :created-at-lte "2026-01-04T00:00:00Z"
+                           :directory-connector-ids ["dc_1"] :enabled false
+                           :installation-source :admin :limit 10 :organization-id "org_1"
+                           :page "page_1" :betas ["beta"]}
+        [connectors connector-params]
+        (support/exercise-path-list!
+         :connectors []
+         "com.anthropic.services.blocking.beta.organization.ConnectorService"
+         "com.anthropic.models.beta.organization.connectors.ConnectorListPage"
+         "com.anthropic.models.beta.organization.connectors.ConnectorListPageResponse"
+         [(support/sdk-model "com.anthropic.models.beta.organization.connectors.BetaConnector")]
+         #(anthropic.organization/list-connectors % connector-options))
+        [connector retrieve-params]
+        (support/exercise-path!
+         :connectors [] "com.anthropic.services.blocking.beta.organization.ConnectorService"
+         (support/sdk-model "com.anthropic.models.beta.organization.connectors.BetaConnector")
+         #(anthropic.organization/get-connector % "con_1" {:organization-id "org_1" :betas ["beta"]}))
+        [roles roles-params]
+        (support/exercise-path-list!
+         :connectors ["com.anthropic.services.blocking.beta.organization.ConnectorService"]
+         "com.anthropic.services.blocking.beta.organization.connectors.RbacRoleService"
+         "com.anthropic.models.beta.organization.connectors.rbacroles.RbacRoleListPage"
+         "com.anthropic.models.beta.organization.connectors.rbacroles.RbacRoleListPageResponse"
+         [(support/sdk-model "com.anthropic.models.beta.organization.connectors.rbacroles.BetaConnectorRbacRole")]
+         #(anthropic.organization/list-connector-rbac-roles % "con_1" {:limit 10 :page "page_1" :betas ["beta"]}))]
+    (is (= false (.orElse (.enabled connector-params) nil)))
+    (is (= ["dc_1"] (vec (.orElse (.directoryConnectorIds connector-params) nil))))
+    (is (= "con_1" (.orElse (.connectorId retrieve-params) nil)))
+    (is (= "con_1" (.orElse (.connectorId roles-params) nil)))
+    (is (map? (first connectors)))
+    (is (keyword? (:installation-source (first connectors))))
+    (is (map? connector))
+    (is (keyword? (:permission (first roles))))))
+
+(deftest sdk-3-19-connector-request-and-block-operations-reach-sdk-services
+  (let [[requests request-list-params]
+        (support/exercise-path-list!
+         :connector-requests []
+         "com.anthropic.services.blocking.beta.organization.ConnectorRequestService"
+         "com.anthropic.models.beta.organization.connectorrequests.ConnectorRequestListPage"
+         "com.anthropic.models.beta.organization.connectorrequests.ConnectorRequestListPageResponse"
+         [(support/sdk-model "com.anthropic.models.beta.organization.connectorrequests.BetaConnectorRequest")]
+         #(anthropic.organization/list-connector-requests % {:actor-ids ["usr_1"]
+                                                              :directory-connector-ids ["dc_1"]
+                                                              :status [:pending] :limit 10
+                                                              :organization-id "org_1" :page "page_1" :betas ["beta"]}))
+        [approved [approve-method [approve-id approve-params]]]
+        (support/exercise-path-args!
+         :connector-requests [] "com.anthropic.services.blocking.beta.organization.ConnectorRequestService"
+         (support/sdk-model "com.anthropic.models.beta.organization.connectorrequests.BetaConnectorRequest")
+         #(anthropic.organization/approve-connector-request % "cr_1" {:directory-connector-id "dc_1" :betas ["beta"]}))
+        [denied [deny-method [deny-id deny-params]]]
+        (support/exercise-path-args!
+         :connector-requests [] "com.anthropic.services.blocking.beta.organization.ConnectorRequestService"
+         (support/sdk-model "com.anthropic.models.beta.organization.connectorrequests.BetaConnectorRequest")
+         #(anthropic.organization/deny-connector-request % "cr_1" {:directory-connector-id "dc_1" :block false :betas ["beta"]}))
+        [requesters requester-params]
+        (support/exercise-path-list!
+         :connector-requests ["com.anthropic.services.blocking.beta.organization.ConnectorRequestService"]
+         "com.anthropic.services.blocking.beta.organization.connectorrequests.RequesterService"
+         "com.anthropic.models.beta.organization.connectorrequests.requesters.RequesterListPage"
+         "com.anthropic.models.beta.organization.connectorrequests.requesters.RequesterListPageResponse"
+         [(support/sdk-model "com.anthropic.models.beta.organization.connectorrequests.requesters.BetaConnectorRequestRequester")]
+         #(anthropic.organization/list-connector-request-requesters % "dc_1" {:actor-ids ["usr_1"]
+                                                                                :resolution-ids ["res_1"]
+                                                                                :status [:pending] :limit 10
+                                                                                :organization-id "org_1" :page "page_1" :betas ["beta"]}))
+        [block [set-method [set-id block-params]]]
+        (support/exercise-path-args!
+         :connector-request-blocks [] "com.anthropic.services.blocking.beta.organization.ConnectorRequestBlockService"
+         (support/sdk-model "com.anthropic.models.beta.organization.connectorrequestblocks.BetaConnectorRequestBlock")
+         #(anthropic.organization/set-connector-request-block % "block_1" {:directory-connector-id "dc_1" :betas ["beta"]}))
+        [deleted [delete-method [delete-id delete-params]]]
+        (support/exercise-path-args!
+         :connector-request-blocks [] "com.anthropic.services.blocking.beta.organization.ConnectorRequestBlockService"
+         (support/sdk-model "com.anthropic.models.beta.organization.connectorrequestblocks.BetaDeletedConnectorRequestBlock")
+         #(anthropic.organization/delete-connector-request-block % "block_1" {:directory-connector-id "dc_1" :betas ["beta"]}))]
+    (is (= ["usr_1"] (vec (.orElse (.actorIds request-list-params) nil))))
+    (is (= [:pending] (mapv #(keyword (.asString %)) (.orElse (.status request-list-params) nil))))
+    (is (= ["approve" "cr_1"] [approve-method approve-id]))
+    (is (= "dc_1" (.orElse (.directoryConnectorId approve-params) nil)))
+    (is (= ["deny" "cr_1"] [deny-method deny-id]))
+    (is (= false (.orElse (.block deny-params) nil)))
+    (is (= ["res_1"] (vec (.orElse (.resolutionIds requester-params) nil))))
+    (is (= ["set" "block_1"] [set-method set-id]))
+    (is (= "dc_1" (.orElse (.directoryConnectorId block-params) nil)))
+    (is (= ["delete" "block_1"] [delete-method delete-id]))
+    (is (= "dc_1" (.orElse (.directoryConnectorId delete-params) nil)))
+    (is (keyword? (:status (first requests))))
+    (is (keyword? (:status (first requesters))))
+    (is (map? approved))
+    (is (map? denied))
+    (is (map? block))
+    (is (map? deleted))))
+
+(deftest sdk-3-19-ip-allowlist-and-claude-tag-operations-reach-sdk-services
+  (let [[allowlist retrieve-params]
+        (support/exercise-path!
+         :ip-allowlist [] "com.anthropic.services.blocking.beta.organization.IpAllowlistService"
+         (support/sdk-model "com.anthropic.models.beta.organization.ipallowlist.BetaIpAllowlist")
+         #(anthropic.organization/get-ip-allowlist % {:betas ["beta"]}))
+        [updated update-params]
+        (support/exercise-path!
+         :ip-allowlist [] "com.anthropic.services.blocking.beta.organization.IpAllowlistService"
+         (support/sdk-model "com.anthropic.models.beta.organization.ipallowlist.BetaIpAllowlist")
+         #(anthropic.organization/update-ip-allowlist % {:ip-ranges ["10.0.0.0/8"]
+                                                          :ip-ranges-version "v1" :betas ["beta"]}))
+        [repositories repo-params]
+        (support/exercise-path!
+         :claude-tag ["com.anthropic.services.blocking.beta.organization.ClaudeTagService"
+                      "com.anthropic.services.blocking.beta.organization.claudetag.BundleService"]
+         "com.anthropic.services.blocking.beta.organization.claudetag.bundles.RepositoryService"
+         (support/sdk-model "com.anthropic.models.beta.organization.claudetag.bundles.repositories.BetaClaudeTagBundleRepositories")
+         #(anthropic.organization/update-claude-tag-bundle-repositories % "bundle_1" {:repositories ["repo_1"] :betas ["beta"]}))
+        [plugins plugin-params]
+        (support/exercise-path!
+         :claude-tag ["com.anthropic.services.blocking.beta.organization.ClaudeTagService"
+                      "com.anthropic.services.blocking.beta.organization.claudetag.BundleService"]
+         "com.anthropic.services.blocking.beta.organization.claudetag.bundles.PluginService"
+         (support/sdk-model "com.anthropic.models.beta.organization.claudetag.bundles.plugins.BetaClaudeTagBundlePlugins")
+         #(anthropic.organization/update-claude-tag-bundle-plugins % "bundle_1" {:plugin-ids ["plugin_1"] :betas ["beta"]}))]
+    (is (= ["beta"] (mapv str (.orElse (.betas retrieve-params) nil))))
+    (is (= ["10.0.0.0/8"] (vec (.ipRanges update-params))))
+    (is (= "v1" (.ipRangesVersion update-params)))
+    (is (= "bundle_1" (.orElse (.bundleId repo-params) nil)))
+    (is (= ["repo_1"] (vec (.orElse (.repositories repo-params) nil))))
+    (is (= "bundle_1" (.orElse (.bundleId plugin-params) nil)))
+    (is (= ["plugin_1"] (vec (.orElse (.pluginIds plugin-params) nil))))
+    (is (map? allowlist))
+    (is (map? updated))
+    (is (map? repositories))
+    (is (map? plugins))))
+
+(deftest sdk-3-19-compliance-refusal-action-round-trips
+  (let [->params (private-fn '->dynamic-params)
+        case->map (private-fn 'compliance-review-case->map)
+        params (->params "com.anthropic.models.beta.compliance.review.cases.CaseRespondParams"
+                         {:case-id "case_1" :determination :violation
+                          :verdicts [{:item-id "item_1" :determination :violation}]})
+        refusal (-> (com.anthropic.models.beta.compliance.review.cases.BetaComplianceReviewRefusalAction/builder)
+                    (.type (com.anthropic.core.JsonValue/from "refusal")) (.build))
+        review-case (-> (com.anthropic.models.beta.compliance.review.cases.BetaComplianceReviewCase/builder)
+                        (.id "case_1")
+                        (.createdAt (OffsetDateTime/parse "2026-12-09T00:00:00Z"))
+                        (.enforcementAction refusal)
+                        (.organizationId "org_1") (.policyCategories [])
+                        (.status (com.anthropic.models.beta.compliance.review.cases.BetaComplianceReviewCaseStatus/ofOpen
+                                  (-> (com.anthropic.models.beta.compliance.review.cases.BetaComplianceReviewCaseOpen/builder)
+                                      (.type (com.anthropic.core.JsonValue/from "open")) (.build))))
+                        (.transcripts []) (.type (com.anthropic.core.JsonValue/from "compliance_review_case"))
+                        (.updatedAt (OffsetDateTime/parse "2026-12-09T00:00:00Z"))
+                        (.workspaceId (Optional/empty)) (.build))]
+    (is (= "case_1" (.orElse (.caseId params) nil)))
+    (is (= :violation (keyword (.asString (.determination params)))))
+    (is (= :refusal (get-in (case->map review-case) [:enforcement-action :type])))))

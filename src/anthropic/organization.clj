@@ -1426,6 +1426,9 @@
 (defn- admin-call [client service method params opts]
   (sdk/obj->clj (sdk/dynamic-call (admin-service client service)
                                   method (sdk/->dynamic-params params opts))))
+(defn- admin-path-call [client service method path-id params opts]
+  (sdk/obj->clj (sdk/dynamic-call (admin-service client service)
+                                  method path-id (sdk/->dynamic-params params opts))))
 (defn- admin-list [client service params opts]
   (let [page (sdk/dynamic-call (admin-service client service) "list"
                                (sdk/->dynamic-params params (or opts {})))]
@@ -1449,13 +1452,22 @@
 (defn- beta-compliance-review-service [^AnthropicClient client service]
   (reduce dynamic-call (dynamic-call (dynamic-call (.beta client) "compliance") "review") service))
 
+(defn- compliance-review-case->map [case]
+  (let [m (obj->clj case)]
+    (if (string? (get-in m [:enforcement-action :type]))
+      (update-in m [:enforcement-action :type] ->keyword)
+      m)))
+
 (defn list-compliance-review-cases
   "List compliance review cases. Options include pagination, date filters, status, and `:betas`."
   ([client] (list-compliance-review-cases client {}))
   ([client opts]
    (with-api-errors
-     (dynamic-list (beta-compliance-review-service client ["cases"])
-                   (->dynamic-params (str compliance-review-params "cases.CaseListParams") opts)))))
+     (let [service (beta-compliance-review-service client ["cases"])
+           page (dynamic-call service "list"
+                              (->dynamic-params (str compliance-review-params "cases.CaseListParams") opts))]
+       (mapv compliance-review-case->map
+             (iterator-seq (dynamic-call (dynamic-call page "autoPager") "iterator")))))))
 
 (defn get-compliance-review-case
   "Retrieve a compliance review case by id. Options: `:betas`."
@@ -1463,18 +1475,20 @@
   ([client case-id opts]
    (when-not case-id (missing-key! :case-id))
    (with-api-errors
-     (obj->clj (dynamic-call (beta-compliance-review-service client ["cases"]) "retrieve"
-                             (->dynamic-params (str compliance-review-params "cases.CaseRetrieveParams")
-                                               (assoc opts :case-id case-id)))))))
+     (compliance-review-case->map
+      (dynamic-call (beta-compliance-review-service client ["cases"]) "retrieve"
+                    (->dynamic-params (str compliance-review-params "cases.CaseRetrieveParams")
+                                      (assoc opts :case-id case-id)))))))
 
 (defn respond-to-compliance-review-case
   "Record a determination for a compliance review case. `changes` requires `:determination`."
   [client case-id changes]
   (when-not case-id (missing-key! :case-id))
   (with-api-errors
-    (obj->clj (dynamic-call (beta-compliance-review-service client ["cases"]) "respond"
-                            (->dynamic-params (str compliance-review-params "cases.CaseRespondParams")
-                                              (assoc changes :case-id case-id))))))
+    (compliance-review-case->map
+     (dynamic-call (beta-compliance-review-service client ["cases"]) "respond"
+                   (->dynamic-params (str compliance-review-params "cases.CaseRespondParams")
+                                     (assoc changes :case-id case-id))))))
 
 (defn get-compliance-review-item
   "Retrieve a compliance review item by id. Options: `:betas`."
@@ -1578,6 +1592,135 @@
   (with-api-errors
     (obj->clj (dynamic-call (admin-service client "complianceSettings") "update"
                             (->dynamic-params "com.anthropic.models.beta.organization.compliancesettings.ComplianceSettingUpdateParams" changes)))))
+
+;; ---- Connector administration ---------------------------------------------
+
+(def ^:private connector-admin-params
+  "com.anthropic.models.beta.organization.")
+
+(defn list-connectors
+  "List organization connectors. Options include connector ids, installation source,
+  creation-time bounds, pagination, and `:betas`."
+  ([client] (list-connectors client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-list client "connectors" (str connector-admin-params "connectors.ConnectorListParams") opts))))
+
+(defn get-connector
+  "Retrieve a connector by id. Options include `:organization-id` and `:betas`."
+  ([client connector-id] (get-connector client connector-id {}))
+  ([client connector-id opts]
+   (when-not connector-id (missing-key! :connector-id))
+   (with-api-errors
+     (admin-call client "connectors" "retrieve"
+                 (str connector-admin-params "connectors.ConnectorRetrieveParams")
+                 (assoc opts :connector-id connector-id)))))
+
+(defn list-connector-rbac-roles
+  "List RBAC roles granted for a connector. Options include pagination and `:betas`."
+  ([client connector-id] (list-connector-rbac-roles client connector-id {}))
+  ([client connector-id opts]
+   (when-not connector-id (missing-key! :connector-id))
+   (with-api-errors
+     (admin-list client ["connectors" "rbacRoles"]
+                 (str connector-admin-params "connectors.rbacroles.RbacRoleListParams")
+                 (assoc opts :connector-id connector-id)))))
+
+(defn list-connector-requests
+  "List connector requests. Options include actors, connector ids, statuses,
+  pagination, and `:betas`."
+  ([client] (list-connector-requests client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-list client "connectorRequests"
+                 (str connector-admin-params "connectorrequests.ConnectorRequestListParams") opts))))
+
+(defn get-connector-request
+  "Retrieve a connector request by id. Options include `:directory-connector-id` and `:betas`."
+  ([client connector-request-id] (get-connector-request client connector-request-id {}))
+  ([client connector-request-id opts]
+   (when-not connector-request-id (missing-key! :connector-request-id))
+   (with-api-errors
+     (admin-path-call client "connectorRequests" "retrieve" connector-request-id
+                      (str connector-admin-params "connectorrequests.ConnectorRequestRetrieveParams") opts))))
+
+(defn approve-connector-request
+  "Approve a connector request. `changes` may include `:directory-connector-id` and `:betas`."
+  [client connector-request-id changes]
+  (when-not connector-request-id (missing-key! :connector-request-id))
+  (with-api-errors
+    (admin-path-call client "connectorRequests" "approve" connector-request-id
+                     (str connector-admin-params "connectorrequests.ConnectorRequestApproveParams") changes)))
+
+(defn deny-connector-request
+  "Deny a connector request. `changes` may include `:directory-connector-id`, `:block`, and `:betas`."
+  ([client connector-request-id] (deny-connector-request client connector-request-id {}))
+  ([client connector-request-id changes]
+   (when-not connector-request-id (missing-key! :connector-request-id))
+   (with-api-errors
+     (admin-path-call client "connectorRequests" "deny" connector-request-id
+                      (str connector-admin-params "connectorrequests.ConnectorRequestDenyParams") changes))))
+
+(defn list-connector-request-requesters
+  "List requesters for a connector. Options include actor ids, resolution ids,
+  statuses, pagination, and `:betas`."
+  ([client directory-connector-id] (list-connector-request-requesters client directory-connector-id {}))
+  ([client directory-connector-id opts]
+   (when-not directory-connector-id (missing-key! :directory-connector-id))
+   (with-api-errors
+     (admin-list client ["connectorRequests" "requesters"]
+                 (str connector-admin-params "connectorrequests.requesters.RequesterListParams")
+                 (assoc opts :directory-connector-id directory-connector-id)))))
+
+(defn list-connector-request-blocks
+  "List connector request blocks. Options include pagination and `:betas`."
+  ([client] (list-connector-request-blocks client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-list client "connectorRequestBlocks"
+                 (str connector-admin-params "connectorrequestblocks.ConnectorRequestBlockListParams") opts))))
+
+(defn get-connector-request-block
+  "Retrieve a connector request block by id. Options include `:directory-connector-id` and `:betas`."
+  ([client connector-request-block-id] (get-connector-request-block client connector-request-block-id {}))
+  ([client connector-request-block-id opts]
+   (when-not connector-request-block-id (missing-key! :connector-request-block-id))
+   (with-api-errors
+     (admin-path-call client "connectorRequestBlocks" "retrieve" connector-request-block-id
+                      (str connector-admin-params "connectorrequestblocks.ConnectorRequestBlockRetrieveParams") opts))))
+
+(defn set-connector-request-block
+  "Create or update a connector request block. `changes` may include
+  `:directory-connector-id` and `:betas`."
+  [client connector-request-block-id changes]
+  (when-not connector-request-block-id (missing-key! :connector-request-block-id))
+  (with-api-errors
+    (admin-path-call client "connectorRequestBlocks" "set" connector-request-block-id
+                     (str connector-admin-params "connectorrequestblocks.ConnectorRequestBlockSetParams") changes)))
+
+(defn delete-connector-request-block
+  "Remove a connector request block. Options include `:directory-connector-id` and `:betas`."
+  ([client connector-request-block-id] (delete-connector-request-block client connector-request-block-id {}))
+  ([client connector-request-block-id opts]
+   (when-not connector-request-block-id (missing-key! :connector-request-block-id))
+   (with-api-errors
+     (admin-path-call client "connectorRequestBlocks" "delete" connector-request-block-id
+                      (str connector-admin-params "connectorrequestblocks.ConnectorRequestBlockDeleteParams") opts))))
+
+(defn get-ip-allowlist
+  "Retrieve the organization's IP allowlist. Options include `:betas`."
+  ([client] (get-ip-allowlist client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-call client "ipAllowlist" "retrieve"
+                 (str connector-admin-params "ipallowlist.IpAllowlistRetrieveParams") opts))))
+
+(defn update-ip-allowlist
+  "Replace IP allowlist ranges. `changes` requires `:ip-ranges` and `:ip-ranges-version`."
+  [client changes]
+  (with-api-errors
+    (admin-call client "ipAllowlist" "update"
+                (str connector-admin-params "ipallowlist.IpAllowlistUpdateParams") changes)))
 
 (defn get-spend-limit [client id] (with-api-errors (admin-call client "spendLimits" "retrieve" "com.anthropic.models.beta.organization.spendlimits.SpendLimitRetrieveParams" {:spend-limit-id id})))
 (defn list-spend-limits ([client] (list-spend-limits client {})) ([client opts] (with-api-errors (admin-list client "spendLimits" "com.anthropic.models.beta.organization.spendlimits.SpendLimitListParams" opts))))
@@ -1692,6 +1835,44 @@
   (with-api-errors
     (admin-call client ["claudeTag" "bundles"] "update"
                 (str claude-tag-params "bundles.BundleUpdateParams")
+                (assoc changes :bundle-id bundle-id))))
+
+(defn get-claude-tag-bundle-repositories
+  "Retrieve the repository allowlist for a Claude Tag bundle. Options include `:betas`."
+  ([client bundle-id] (get-claude-tag-bundle-repositories client bundle-id {}))
+  ([client bundle-id opts]
+   (when-not bundle-id (missing-key! :bundle-id))
+   (with-api-errors
+     (admin-call client ["claudeTag" "bundles" "repositories"] "retrieve"
+                 (str claude-tag-params "bundles.repositories.RepositoryRetrieveParams")
+                 (assoc opts :bundle-id bundle-id)))))
+
+(defn update-claude-tag-bundle-repositories
+  "Update a Claude Tag bundle's `:repositories` allowlist."
+  [client bundle-id changes]
+  (when-not bundle-id (missing-key! :bundle-id))
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "repositories"] "update"
+                (str claude-tag-params "bundles.repositories.RepositoryUpdateParams")
+                (assoc changes :bundle-id bundle-id))))
+
+(defn get-claude-tag-bundle-plugins
+  "Retrieve the plugin allowlist for a Claude Tag bundle. Options include `:betas`."
+  ([client bundle-id] (get-claude-tag-bundle-plugins client bundle-id {}))
+  ([client bundle-id opts]
+   (when-not bundle-id (missing-key! :bundle-id))
+   (with-api-errors
+     (admin-call client ["claudeTag" "bundles" "plugins"] "retrieve"
+                 (str claude-tag-params "bundles.plugins.PluginRetrieveParams")
+                 (assoc opts :bundle-id bundle-id)))))
+
+(defn update-claude-tag-bundle-plugins
+  "Update a Claude Tag bundle's `:plugin-ids` allowlist."
+  [client bundle-id changes]
+  (when-not bundle-id (missing-key! :bundle-id))
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "plugins"] "update"
+                (str claude-tag-params "bundles.plugins.PluginUpdateParams")
                 (assoc changes :bundle-id bundle-id))))
 
 (defn create-claude-tag-bundle-target

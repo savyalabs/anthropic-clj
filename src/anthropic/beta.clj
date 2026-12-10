@@ -1217,8 +1217,10 @@
       (.putAdditionalProperty b ^String k (JsonValue/from v)))
     (.build b)))
 
+(declare ^:private ->tool-permission-policy)
+
 (defn- ->custom-tool ^BetaManagedAgentsCustomToolParams
-  [{:keys [name description input-schema]}]
+  [{:keys [name description input-schema permission-policy]}]
   (when-not name (missing-key! :name))
   (when-not description (missing-key! :description))
   (when-not input-schema (missing-key! :input-schema))
@@ -1226,10 +1228,16 @@
     (.name b ^String name)
     (.description b ^String description)
     (.inputSchema b (->custom-tool-input-schema input-schema))
+    (when permission-policy
+      (case (:type permission-policy)
+        :always-allow (.permissionPolicy b ^com.anthropic.models.beta.agents.BetaManagedAgentsAlwaysAllowPolicy
+                                         (->tool-permission-policy permission-policy))
+        :always-ask (.permissionPolicy b ^com.anthropic.models.beta.agents.BetaManagedAgentsAlwaysAskPolicy
+                                       (->tool-permission-policy permission-policy))
+        :auto (.permissionPolicy b ^com.anthropic.models.beta.agents.BetaManagedAgentsAutoPolicy
+                                (->tool-permission-policy permission-policy))))
     (.type b (JsonValue/from "custom"))
     (.build b)))
-
-(declare ^:private ->tool-permission-policy)
 
 (defn- ->mcp-toolset ^BetaManagedAgentsMcpToolsetParams [{:keys [mcp-server-name configs default-config]}]
   (when-not mcp-server-name (missing-key! :mcp-server-name))
@@ -1702,6 +1710,12 @@
 
 (defn- permission-policy->map [p]
   (cond
+    (instance? com.anthropic.models.beta.agents.BetaManagedAgentsCustomTool$PermissionPolicy p)
+    (let [^com.anthropic.models.beta.agents.BetaManagedAgentsCustomTool$PermissionPolicy p p]
+      (cond (.isAlwaysAllow p) {:type :always-allow}
+            (.isAlwaysAsk p) {:type :always-ask}
+            (.isAuto p) {:type :auto}
+            :else {:type :unknown}))
     (instance? com.anthropic.models.beta.agents.BetaManagedAgentsMcpToolConfig$PermissionPolicy p)
     (let [^com.anthropic.models.beta.agents.BetaManagedAgentsMcpToolConfig$PermissionPolicy p p]
       (cond (.isAlwaysAllow p) {:type :always-allow}
@@ -1771,16 +1785,18 @@
     :else {:type :unknown}))
 
 (defn- custom-tool->map [^BetaManagedAgentsCustomTool tool]
-  {:type :custom :name (.name tool) :description (.description tool)
-   :input-schema (let [^BetaManagedAgentsCustomToolInputSchema s (.inputSchema tool)]
-                   (cond-> {:type (json->clj (._type s))}
-                     (unopt (.properties s))
-                     (assoc :properties
-                            (additional-properties->map
-                             (._additionalProperties
-                              ^com.anthropic.models.beta.agents.BetaManagedAgentsCustomToolInputSchema$Properties
-                              (unopt (.properties s)))))
-                     (unopt (.required s)) (assoc :required (unopt (.required s)))))} )
+  (cond-> {:type :custom :name (.name tool) :description (.description tool)
+           :input-schema (let [^BetaManagedAgentsCustomToolInputSchema s (.inputSchema tool)]
+                           (cond-> {:type (json->clj (._type s))}
+                             (unopt (.properties s))
+                             (assoc :properties
+                                    (additional-properties->map
+                                     (._additionalProperties
+                                      ^com.anthropic.models.beta.agents.BetaManagedAgentsCustomToolInputSchema$Properties
+                                      (unopt (.properties s)))))
+                             (unopt (.required s)) (assoc :required (unopt (.required s)))))}
+    (unopt (.permissionPolicy tool))
+    (assoc :permission-policy (permission-policy->map (unopt (.permissionPolicy tool))))))
 
 (defn- mcp-tool-config->map
   [^com.anthropic.models.beta.agents.BetaManagedAgentsMcpToolConfig c]
@@ -2034,6 +2050,29 @@
       (.putAdditionalProperty b ^String k (JsonValue/from v)))
     (.build b)))
 
+(defn- ->async-tools
+  ^com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsParams
+  [{:keys [type]}]
+  (case type
+    :enabled
+    (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsParams/ofEnabled
+     (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsEnabledParams/builder)
+         (.type (JsonValue/from "enabled"))
+         (.build)))
+    :disabled
+    (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsParams/ofDisabled
+     (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsDisabledParams/builder)
+         (.type (JsonValue/from "disabled"))
+         (.build)))
+    (throw (ex-info (str "Unknown async tools type " type)
+                    {:anthropic/error :unknown-async-tools-type :type type}))))
+
+(defn- async-tools->map
+  [^com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncTools r]
+  (cond (.isEnabled r) {:type :enabled}
+        (.isDisabled r) {:type :disabled}
+        :else {:type :unknown}))
+
 (declare ^:private ->session-create-initial-event)
 (declare ^:private ->deployment-resource)
 
@@ -2057,7 +2096,7 @@
     (.build b)))
 
 (defn- ->session-create-params ^SessionCreateParams
-  [{:keys [agent title environment-id metadata initial-events budget resources vault-ids betas]}]
+  [{:keys [agent title environment-id metadata initial-events budget resources vault-ids betas async-tools]}]
   (when-not agent (missing-key! :agent))
   (let [^SessionCreateParams$Builder b (SessionCreateParams/builder)]
     (.agent b ^String agent)
@@ -2065,6 +2104,7 @@
     (when environment-id (.environmentId b ^String environment-id))
     (when metadata (.metadata b (->session-create-metadata metadata)))
     (when budget (.budget b (->budget budget)))
+    (when async-tools (.asyncTools b (->async-tools async-tools)))
     (doseq [resource resources]
       (case (:type resource)
         :file (.addResource b ^com.anthropic.models.beta.sessions.BetaManagedAgentsFileResourceParams (->deployment-resource resource))
@@ -2179,6 +2219,7 @@
            :vault-ids (vec (.vaultIds r))
            :created-at (str (.createdAt r))
            :updated-at (str (.updatedAt r))}
+    (not (.isMissing (._asyncTools r))) (assoc :async-tools (async-tools->map (.asyncTools r)))
     (unopt (.title r)) (assoc :title (unopt (.title r)))
     (.environmentId r) (assoc :environment-id (.environmentId r))
     (unopt (.archivedAt r)) (assoc :archived-at (str (unopt (.archivedAt r))))
@@ -3215,7 +3256,7 @@
     (.build b)))
 
 (defn- ->deployment-create-params ^DeploymentCreateParams
-  [{:keys [name agent environment-id initial-events description metadata vault-ids budget resources schedule betas] :as req}]
+  [{:keys [name agent environment-id initial-events description metadata vault-ids budget resources schedule betas async-tools] :as req}]
   (when-not name (missing-key! :name))
   (when-not agent (missing-key! :agent))
   (when-not environment-id (missing-key! :environment-id))
@@ -3228,6 +3269,7 @@
     (when description (.description b ^String description))
     (when metadata (.metadata b (->deployment-create-metadata metadata)))
     (when budget (.budget b (->budget budget)))
+    (when async-tools (.asyncTools b (->async-tools async-tools)))
     (doseq [resource resources]
       (case (:type resource)
         :file (.addResource b ^com.anthropic.models.beta.sessions.BetaManagedAgentsFileResourceParams (->deployment-resource resource))
@@ -3242,7 +3284,7 @@
     (.build b)))
 
 (defn- ->deployment-update-params ^DeploymentUpdateParams
-  [deployment-id {:keys [name agent environment-id initial-events description metadata vault-ids budget resources schedule betas]}]
+  [deployment-id {:keys [name agent environment-id initial-events description metadata vault-ids budget resources schedule betas async-tools]}]
   (let [^DeploymentUpdateParams$Builder b (DeploymentUpdateParams/builder)]
     (.deploymentId b ^String deployment-id)
     (when name (.name b ^String name))
@@ -3253,6 +3295,7 @@
     (when description (.description b ^String description))
     (when metadata (.metadata b (->deployment-update-metadata metadata)))
     (when budget (.budget b (->budget budget)))
+    (when async-tools (.asyncTools b (->async-tools async-tools)))
     (doseq [resource resources]
       (case (:type resource)
         :file (.addResource b ^com.anthropic.models.beta.sessions.BetaManagedAgentsFileResourceParams (->deployment-resource resource))
@@ -3355,6 +3398,7 @@
            :initial-events (mapv deployment-initial-event->map (.initialEvents r))
            :metadata (deployment-metadata->map (.metadata r))
            :type (json-type->keyword r)}
+    (not (.isMissing (._asyncTools r))) (assoc :async-tools (async-tools->map (.asyncTools r)))
     (unopt (.description r)) (assoc :description (unopt (.description r)))
     (unopt (.archivedAt r)) (assoc :archived-at (str (unopt (.archivedAt r))))
     (unopt (.pausedReason r)) (assoc :paused-reason (str (unopt (.pausedReason r))))

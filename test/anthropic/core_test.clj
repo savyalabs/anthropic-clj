@@ -71,6 +71,7 @@
 (def parsed-response #'a/parsed-response)
 (def ->batch-request #'a/->batch-request)
 (def ->content-block #'a/->content-block)
+(def beta->content-block #'beta/->content-block)
 (def ->tool #'a/->tool)
 (def beta->tool #'beta/->tool)
 (def ->count-tool #'a/->count-tool)
@@ -758,6 +759,20 @@
                                :is-error true})
           tr ^ToolResultBlockParam (.get (.toolResult cb))]
       (is (= true (opt (.isError tr))))))
+  (testing "tool-result status accepts an idiomatic keyword"
+    (let [cb (->content-block {:type :tool-result :tool-use-id "toolu_1"
+                               :content "working" :status :in-progress})
+          tr ^ToolResultBlockParam (.get (.toolResult cb))]
+      (is (= "in-progress" (.asString (.get (.status tr))))))
+    (let [cb (beta->content-block {:type :tool-result :tool-use-id "toolu_1"
+                                   :content "working" :status :in-progress})
+          tr (.get (.toolResult cb))]
+      (is (= "in-progress" (.asString (.get (.status tr)))))))
+  (testing "wait_20261101 is a server tool in stable and beta requests"
+    (is (.isWaitTool20261101 (->tool {:type :wait :version "20261101"
+                                      :name "wait" :max-wait-seconds 30})))
+    (is (.isWaitTool20261101 (beta->tool {:type :wait :version "20261101"
+                                           :name "wait" :max-wait-seconds 30}))))
   (testing "search-result block carries source title content citations and cache-control"
     (let [cb (->content-block {:type :search-result
                                :source "https://example.com/a"
@@ -1230,6 +1245,20 @@
            (:container mm)))
     (is (= "END" (:stop-sequence mm)))
     (is (= {:category :cyber :explanation "blocked"} (:stop-details mm)))))
+
+(deftest cryptanalysis-refusal-category-is-exposed-as-a-keyword
+  (let [m (-> (Message/builder)
+              (.id "msg_cryptanalysis") (.model "claude-haiku-4-5")
+              (.role (JsonValue/from "assistant")) (.type (JsonValue/from "message"))
+              (.content []) (.usage (usage 1 2 nil nil))
+              (.diagnostics (java.util.Optional/empty)) (.container (java.util.Optional/empty))
+              (.stopReason StopReason/REFUSAL) (.stopSequence (java.util.Optional/empty))
+              (.stopDetails (-> (RefusalStopDetails/builder)
+                                (.category (RefusalStopDetails$Category/of "cryptanalysis"))
+                                (.explanation "blocked") (.build)))
+              (.build))]
+    (is (= :refusal (:stop-reason (message->map m))))
+    (is (= :cryptanalysis (get-in (message->map m) [:stop-details :category])))))
 
 (deftest message-diagnostics-response-conversion
   (let [m (-> (Message/builder)
@@ -2056,6 +2085,17 @@
                          "details" {"error_code" "organization_url_fetch_disabled"}}))]
     (is (= {:error-code "organization_url_fetch_disabled"}
            (:error-details (ex-data ex))))))
+
+(deftest sdk-3-19-error-detail-codes-remain-keyed-data
+  (doseq [code ["inference_geo_required" "compliance_api_in_use"
+                "linked_billing_required" "media_download_failed"
+                "baa_confirmation_required"]]
+    (let [ex (normalize
+              (service-ex com.anthropic.errors.BadRequestException
+                          {"type" "invalid_request_error"
+                           "details" {"error_code" code}}))]
+      (is (= (keyword (str/replace code "_" "-"))
+             (get-in (ex-data ex) [:error-details :error-code]))))))
 
 (deftest untyped-error-has-no-error-details
   (let [ex (normalize

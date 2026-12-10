@@ -5,6 +5,26 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- Wrap beta organization connector, connector-request, connector-request-block,
+  IP allowlist, and Claude Tag bundle repository and plugin operations.
+- Support tool-result `:status`, the `:wait` `20261101` server tool, and
+  Managed Agents async-tools create and deployment update inputs.
+- Managed Agents custom tools accept and return `:permission-policy`.
+- Compliance review cases support the `refusal` action, returned as a keyword.
+- New refusal category (cryptanalysis), error codes and session error types
+  reach callers as keywords through the existing response and
+  `:error-details` paths.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.19.0**.
+- Session update does not take `:async-tools`: anthropic-java 3.19.0 does not
+  expose it there.
+
 ## [1.0.0] - 2026-12-07
 
 First stable release. Breaking changes - including removals required by the

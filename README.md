@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.0.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.1.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.0.0"]
+[net.clojars.savya/anthropic-clj "1.1.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.18.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.18.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.19.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.19.0) - see `CHANGELOG.md` for the bump history.
 
 ## Versioning
 
@@ -618,9 +618,16 @@ keyword enums.
   `:starting-at`; take `:time-bucket-width`, `:group-by`, actor and id filters,
   `:order`, `:order-by`), plus the summary, user, and report listings
 - Claude Tag: `list-claude-tag-bundles`, `get-claude-tag-bundle`,
+  `get-`/`update-claude-tag-bundle-repositories` and
+  `get-`/`update-claude-tag-bundle-plugins`,
   `create-`/`get-`/`list-`/`delete-claude-tag-bundle-target(s)`,
   `create-`/`get-`/`list-`/`update-`/`delete-claude-tag-slack-channel(s)`,
   `list-`/`get-`/`update-claude-tag-slack-workspace(s)`
+- Connectors: `list-`/`get-connector(s)`, `list-connector-rbac-roles`,
+  `list-`/`get-`/`approve-`/`deny-connector-request(s)`,
+  `list-connector-request-requesters`, and
+  `list-`/`get-`/`set-`/`delete-connector-request-block(s)`
+- IP allowlist: `get-ip-allowlist` and `update-ip-allowlist`
 - Claude Code managed settings: `get-`/`update-claude-code-managed-settings-configuration`,
   `get-`/`update-claude-code-rbac-group-default-managed-settings`, and
   `list-`/`get-`/`set-`/`delete-claude-code-rbac-group-managed-settings`

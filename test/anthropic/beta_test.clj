@@ -148,6 +148,15 @@
 (def deployment-resource->map #'beta/deployment-resource->map)
 (def ->deployment-create-params #'beta/->deployment-create-params)
 (def ->deployment-update-params #'beta/->deployment-update-params)
+
+(deftest managed-agent-async-tools-reach-session-and-deployment-builders
+  (let [session (->session-create-params {:agent "agent_1" :environment-id "env_1"
+                                          :async-tools {:type :enabled}})
+        deployment (->deployment-create-params {:name "deploy" :agent "agent_1"
+                                                :environment-id "env_1" :initial-events []
+                                                :async-tools {:type :disabled}})]
+    (is (.isEnabled (.get (.asyncTools session))))
+    (is (.isDisabled (.get (.asyncTools deployment))))))
 (def ->deployment-run-params #'beta/->deployment-run-params)
 (def ->memory-create-params #'beta/->memory-create-params)
 (def ->memory-retrieve-params #'beta/->memory-retrieve-params)
@@ -276,7 +285,7 @@
         server-tools (-> (com.anthropic.models.beta.models.BetaServerToolsCapability/builder)
                          (.codeExecution support) (.webSearch support) (.supported true) (.build))
         capabilities (-> (BetaModelCapabilities/builder)
-                         (.batch support) (.citations support)
+                         (.asyncTools support) (.batch support) (.citations support)
                          (.codeExecution support) (.contextManagement context)
                          (.compaction compaction)
                          (.effort effort) (.imageInput support)
@@ -306,7 +315,8 @@
             :allowed-fallback-models ["fallback_1"]
             :max-input-tokens 200000
             :max-tokens 64000
-            :capabilities {:batch {:supported true}
+            :capabilities {:async-tools {:supported true}
+                           :batch {:supported true}
                            :citations {:supported true}
                            :code-execution {:supported true}
                            :compaction {:summarize {:supported true}
@@ -754,6 +764,20 @@
            (:error (session-event->map
                     (BetaManagedAgentsSessionEvent/ofSessionError event)))))))
 
+(deftest sdk-3-19-media-download-session-error-is-keyworded
+  (let [error (.convertValue (com.anthropic.core.ObjectMappers/jsonMapper)
+                             {"type" "media_download_failed_error"
+                              "message" "download failed"
+                              "retry_status" {"type" "terminal"}}
+                             com.anthropic.models.beta.sessions.events.BetaManagedAgentsMediaDownloadFailedError)
+        event (-> (BetaManagedAgentsSessionErrorEvent/builder)
+                  (.id "evt_media") (.error error)
+                  (.processedAt (java.time.OffsetDateTime/parse "2026-09-30T00:00:00Z"))
+                  (.type (JsonValue/from "session_error")) (.build))]
+    (is (= {:type :media-download-failed-error :message "download failed"}
+           (:error (session-event->map
+                    (BetaManagedAgentsSessionEvent/ofSessionError event)))))))
+
 (deftest session-limit-errors-include-retry-status
   (doseq [[kind error-class retry-class error-fn]
           [[:tool-use-limit-reached-error
@@ -940,14 +964,17 @@
                                :tools [{:type :custom
                                         :name "lookup"
                                         :description "Look up a thing"
-                                        :input-schema {:type "object"}}
+                                        :input-schema {:type "object"}
+                                        :permission-policy {:type :always-ask}}
                                        {:type :mcp-toolset
                                         :mcp-server-name "github"}]})]
     (is (= "helper" (.name p)))
     (is (= "be helpful" (opt (.system p))))
     (is (= 2 (count (opt (.skills p)))))
     (is (= 1 (count (opt (.mcpServers p)))))
-    (is (= 2 (count (opt (.tools p))))))
+    (is (= 2 (count (opt (.tools p)))))
+    (is (.isAlwaysAsk (opt (.permissionPolicy
+                            (.asCustom (first (opt (.tools p)))))))))
   (let [^AgentCreateParams p (->agent-create-params
                               {:name "helper" :model "claude-opus-4-8" :effort :high})]
     (is (true? (.isBetaManagedAgentsModelConfigParams (.model p))))
@@ -1341,6 +1368,10 @@
                   (.build))
         session (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSession/builder)
                     (.id "sess_1") (.agent agent) (.environmentId "env_1")
+                    (.asyncTools
+                     (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncTools/ofDisabled
+                      (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsDisabled/builder)
+                          (.type (JsonValue/from "disabled")) (.build))))
                     (.archivedAt (java.util.Optional/empty)) (.title (java.util.Optional/empty))
                     (.createdAt ts) (.updatedAt ts) (.budget budget)
                     (.metadata (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSession$Metadata/builder) (.build)))
@@ -1365,6 +1396,10 @@
                    (.type (JsonValue/from "limit")) (.build))
         deployment (-> (BetaManagedAgentsDeployment/builder)
                        (.id "dep_1") (.agent (agent-ref)) (.environmentId "env_1")
+                       (.asyncTools
+                        (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncTools/ofDisabled
+                         (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsDisabled/builder)
+                             (.type (JsonValue/from "disabled")) (.build))))
                        (.name "d") (.initialEvents []) (.metadata (-> (com.anthropic.models.beta.deployments.BetaManagedAgentsDeployment$Metadata/builder) (.build)))
                        (.resources []) (.vaultIds []) (.createdAt ts) (.updatedAt ts)
                        (.status (com.anthropic.models.beta.deployments.BetaManagedAgentsDeploymentStatus/of "running"))
@@ -2555,6 +2590,8 @@
                    (.name "search") (.description "Search")
                    (.inputSchema (-> (com.anthropic.models.beta.agents.BetaManagedAgentsCustomToolInputSchema/builder)
                                      (.type (JsonValue/from "object")) (.properties properties) (.build)))
+                   (.permissionPolicy
+                    (com.anthropic.models.beta.agents.BetaManagedAgentsCustomTool$PermissionPolicy/ofAlwaysAsk always-ask))
                    (.type (JsonValue/from "custom"))
                    (.build))
         mcp-config (-> (com.anthropic.models.beta.agents.BetaManagedAgentsMcpToolConfig/builder)
@@ -2587,6 +2624,7 @@
         mapped-mcp (agent-tool->map (com.anthropic.models.beta.agents.BetaManagedAgentsAgent$Tool/ofMcpToolset mcp))
         mapped-agent (agent-tool->map (com.anthropic.models.beta.agents.BetaManagedAgentsAgent$Tool/ofAgentToolset20260401 agent-toolset))]
     (is (= {:query {"type" "string"}} (get-in mapped-custom [:input-schema :properties])))
+    (is (= {:type :always-ask} (:permission-policy mapped-custom)))
     (is (= {:type :always-ask} (get-in mapped-mcp [:configs 0 :permission-policy])))
     (is (= {:type :always-ask} (get-in mapped-mcp [:default-config :permission-policy])))
     (is (= {:type :always-ask} (get-in mapped-agent [:configs 0 :permission-policy])))
@@ -2737,6 +2775,10 @@
               (.name "nightly")
               (.pausedReason (java.util.Optional/empty))
               (.resources ^java.util.List (java.util.ArrayList.))
+              (.asyncTools
+               (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncTools/ofEnabled
+                (-> (com.anthropic.models.beta.sessions.BetaManagedAgentsSessionAsyncToolsEnabled/builder)
+                    (.type (JsonValue/from "enabled")) (.build))))
               (.schedule (-> (com.anthropic.models.beta.deployments.BetaManagedAgentsSchedule/builder)
                              (.expression "0 0 * * *") (.timezone "UTC")
                              (.type (JsonValue/from "cron"))
