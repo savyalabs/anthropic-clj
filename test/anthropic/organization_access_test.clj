@@ -50,6 +50,7 @@
   (-> (BetaSpendLimit/builder)
       (.id "sl_monthly_org")
       (.amount "1250.00")
+      (.autoRaise (java.util.Optional/empty))
       (.createdAt timestamp)
       (.currency "USD")
       (.isEnabled true)
@@ -58,6 +59,22 @@
       (.type (JsonValue/from "spend_limit"))
       (.updatedAt timestamp)
       (.build)))
+
+(defn- spend-limit-with-auto-raise []
+  (support/from-json
+   "com.anthropic.models.beta.organization.spendlimits.BetaSpendLimit"
+   {"id" "sl_monthly_org"
+    "amount" "1250.00"
+    "auto_raise" {"expires_at" "2026-10-15T12:34:56Z"
+                  "reverts_to" {"type" "amount" "amount" "1000.00"}
+                  "spend_limit_increase_request_id" "slir_42"}
+    "created_at" "2026-09-30T12:34:56Z"
+    "currency" "USD"
+    "is_enabled" true
+    "period" "monthly"
+    "scope" {"type" "organization"}
+    "type" "spend_limit"
+    "updated_at" "2026-09-30T12:34:56Z"}))
 
 (defn- exercise-single! [root interface response invoke]
   (let [captured (atom nil)
@@ -137,6 +154,23 @@
       (.type (JsonValue/from "spend_limit_increase_request"))
       (.build)))
 
+(defn- spend-limit-increase-request-with-auto-approval []
+  (support/from-json
+   "com.anthropic.models.organization.spendlimits.increaserequests.SpendLimitIncreaseRequest"
+   {"id" "slir_42"
+    "resolution" {"type" "auto_approval"
+                  "amount" "2500.00"
+                  "currency" "USD"
+                  "increase_amount" "1250.00"}
+    "spend_summary" {"amount" "2500.00"
+                     "currency" "USD"
+                     "period_to_date_spend" "42.50"
+                     "spend_limit_id" "sl_monthly_org"
+                     "auto_raise" {"expires_at" "2026-10-15T12:34:56Z"
+                                   "reverts_to" {"type" "inherited"}
+                                   "spend_limit_increase_request_id" "slir_42"}}
+    "type" "spend_limit_increase_request"}))
+
 (defn- approved-spend-limit-increase-request []
   (-> (support/sdk-model
        "com.anthropic.models.organization.spendlimits.increaserequests.IncreaseRequestApproveResponse")
@@ -171,7 +205,7 @@
                           (spend-limit)
                           #(organization/get-spend-limit % "sl_monthly_org"))]
     (is (= "sl_monthly_org" (.orElse (.spendLimitId params) nil)))
-    (is (= #{:id :amount :created-at :currency :is-enabled :period :scope :type :updated-at}
+    (is (= #{:id :amount :auto-raise :created-at :currency :is-enabled :period :scope :type :updated-at}
            (set (keys result))))
     (is (= "sl_monthly_org" (:id result)))
     (is (= "1250.00" (:amount result)))
@@ -182,6 +216,16 @@
     (is (= "spend_limit" (:type result)))
     (is (= "2026-09-30T12:34:56Z" (:created-at result)))
     (is (= "2026-09-30T12:34:56Z" (:updated-at result)))))
+
+(deftest beta-spend-limit-auto-raise-round-trips
+  (let [[result] (exercise-single! :spend-limits
+                                   "com.anthropic.services.blocking.beta.organization.SpendLimitService"
+                                   (spend-limit-with-auto-raise)
+                                   #(organization/get-spend-limit % "sl_monthly_org"))]
+    (is (= {:expires-at "2026-10-15T12:34:56Z"
+            :reverts-to {:type :amount :amount "1000.00"}
+            :spend-limit-increase-request-id "slir_42"}
+           (:auto-raise result)))))
 
 (deftest delete-spend-limit-round-trips
   (let [response (-> (SpendLimitDeleteResponse/builder)
@@ -213,7 +257,7 @@
            (.orElse (.period params) nil)))
     (is (= [(AnthropicBeta/of "spend-limit-reads-2026-09-26")]
            (.orElse (.betas params) nil)))
-    (is (= #{:id :amount :created-at :currency :is-enabled :period :scope :type :updated-at}
+    (is (= #{:id :amount :auto-raise :created-at :currency :is-enabled :period :scope :type :updated-at}
            (set (keys result))))
     (is (= "1250.00" (:amount result)))
     (is (= true (:is-enabled result)))
@@ -626,6 +670,21 @@
                                    #(organization/get-spend-limit-increase-request % "slir_42"))]
     (is (= "slir_42" (:id result)))
     (is (= "1250.00" (get-in result [:spend-summary :amount])))))
+
+(deftest stable-spend-limit-auto-approval-round-trips
+  (let [[result] (exercise-single! :spend-limits
+                                   "com.anthropic.services.blocking.organization.spendlimits.IncreaseRequestService"
+                                   (spend-limit-increase-request-with-auto-approval)
+                                   #(organization/get-spend-limit-increase-request % "slir_42"))]
+    (is (= {:type :auto-approval
+            :amount "2500.00"
+            :currency "USD"
+            :increase-amount "1250.00"}
+           (:resolution result)))
+    (is (= {:expires-at "2026-10-15T12:34:56Z"
+            :reverts-to {:type :inherited}
+            :spend-limit-increase-request-id "slir_42"}
+           (get-in result [:spend-summary :auto-raise])))))
 
 (deftest approve-spend-limit-increase-request-builds-params
   (let [[_ params] (exercise-single! :spend-limits

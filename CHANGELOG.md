@@ -5,6 +5,19 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
+### Added
+
+- Return automatic spend-limit increase approvals and auto-raise details from
+  stable and beta spend-limit results.
+- Surface `mcp_server_name_invalid` as `:mcp-server-name-invalid` through
+  `:error-details`.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.21.0**.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added
