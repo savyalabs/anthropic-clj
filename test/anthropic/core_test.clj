@@ -2086,6 +2086,14 @@
     (is (= {:error-code "organization_url_fetch_disabled"}
            (:error-details (ex-data ex))))))
 
+(deftest mcp-server-name-invalid-error-details-in-ex-data
+  (let [ex (normalize
+            (service-ex com.anthropic.models.beta.BetaMcpServerNameInvalidException
+                        {"type" "invalid_request_error"
+                         "details" {"error_code" "mcp_server_name_invalid"}}))]
+    (is (= :mcp-server-name-invalid
+           (get-in (ex-data ex) [:error-details :error-code])))))
+
 (deftest sdk-3-19-error-detail-codes-remain-keyed-data
   (doseq [code ["inference_geo_required" "compliance_api_in_use"
                 "linked_billing_required" "media_download_failed"

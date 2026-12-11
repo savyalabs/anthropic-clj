@@ -1446,7 +1446,13 @@
     :else value))
 
 (defn- error-details->map [details]
-  (enum-keywords details (kebab-keys (json->clj (JsonValue/from details)))))
+  (let [result (enum-keywords details (kebab-keys (json->clj (JsonValue/from details))))]
+    ;; The SDK represents this newly added typed code as a JsonValue rather
+    ;; than its generated enum, so the generic enum walker cannot convert it.
+    (if (= "com.anthropic.models.beta.BetaMcpServerNameInvalidErrorDetails"
+           (.getName (class details)))
+      (update result :error-code ->keyword)
+      result)))
 
 (defn- ->keyword [x]
   (-> x str str/lower-case (str/replace "_" "-") keyword))
