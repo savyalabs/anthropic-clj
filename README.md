@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.3.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.4.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.3.0"]
+[net.clojars.savya/anthropic-clj "1.4.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.21.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.21.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.22.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.22.0) - see `CHANGELOG.md` for the bump history.
 
 ## Versioning
 
@@ -609,6 +609,20 @@ keyword enums.
   (including `:usage-tier`); spend-limit maps report usage-tier scopes
 - Stable spend-limit administration: `list-effective-spend-limits` and
   `list-`/`get-`/`approve-`/`deny-spend-limit-increase-request(s)`
+- Stable plugins: `create-stable-plugin`, `get-stable-plugin`,
+  `update-stable-plugin`, `list-stable-plugins`, `delete-stable-plugin`,
+  `create-stable-plugin-version`, `get-stable-plugin-version`,
+  `list-stable-plugin-versions`, `download-stable-plugin-version`,
+  `list-stable-plugin-shares`, `update-stable-plugin-installation-setting`,
+  `list-stable-plugin-installation-settings`, and
+  `remove-stable-plugin-installation-setting`
+- Stable plugin marketplaces: `get-stable-plugin-marketplace`,
+  `update-stable-plugin-marketplace`, `list-stable-plugin-marketplaces`,
+  `validate-stable-plugin-marketplace-archive`, and
+  `validate-stable-plugin-marketplace-repository`
+- API keys: `delete-api-key` for the stable service and `delete-beta-api-key`
+  for the beta service; `set-plugin-installation-setting` remains as a
+  deprecated beta compatibility alias for `update-plugin-installation-setting`
 - RBAC: group create/retrieve/update/list/delete plus
   `add-`/`list-`/`remove-rbac-group-member(s)` and
   `list-rbac-role-permissions`

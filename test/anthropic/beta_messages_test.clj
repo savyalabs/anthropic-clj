@@ -1149,7 +1149,8 @@
 
 (deftest beta-batch-delete-and-stream-reduction
   (let [deleted (-> (BetaDeletedMessageBatch/builder)
-                    (.id "msgbatch_1") (.type (JsonValue/from "message_batch_deleted")) (.build))
+                    (.id "msgbatch_1") (.messageBatchId "msgbatch_1")
+                    (.type (JsonValue/from "message_batch_deleted")) (.build))
         closed? (atom false)
         response (-> (BetaMessageBatchIndividualResponse/builder)
                      (.customId "request_1")

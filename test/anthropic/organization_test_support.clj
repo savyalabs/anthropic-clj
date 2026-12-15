@@ -33,7 +33,10 @@
          (get services ({"analytics" :analytics
                          "spendLimits" :spend-limits
                          "rbacGroups" :rbac-groups
-                         "rbacRoles" :rbac-roles} method)))))
+                         "rbacRoles" :rbac-roles
+                         "plugins" :plugins
+                         "pluginMarketplaces" :plugin-marketplaces
+                         "apiKeys" :api-keys} method)))))
     (beta [_]
       (proxy-service
        BetaService
@@ -50,6 +53,7 @@
                      "rbacRoles" :rbac-roles
                      "plugins" :plugins
                      "pluginMarketplaces" :plugin-marketplaces
+                     "apiKeys" :api-keys
                      "claudeCode" :claude-code
                      "claudeTag" :claude-tag
                      "telemetryDestinations" :telemetry-destinations
@@ -158,7 +162,7 @@
                  (fn [method args]
                    (when (contains? #{"create" "retrieve" "update" "delete" "set" "list" "remove"
                                       "add" "approve" "deny" "test" "regenerateSigningSecret" "signOut"
-                                      "validateArchive" "validateRepository"} method)
+                                      "validateArchive" "validateRepository" "download"} method)
                      (reset! captured (last args)))
                    (if (fn? response) (response args) response))))
 

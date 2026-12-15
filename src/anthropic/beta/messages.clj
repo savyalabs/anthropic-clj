@@ -1693,7 +1693,8 @@
 
 (defn- deleted-batch->map [^BetaDeletedMessageBatch batch]
   (let [m (json->clj (JsonValue/from batch))]
-    (cond-> m (string? (:type m)) (update :type ->keyword))))
+    (cond-> (dissoc m :message-batch-id)
+      (string? (:type m)) (update :type ->keyword))))
 
 (defn create-beta-batch [^AnthropicClient client req]
   (with-api-errors

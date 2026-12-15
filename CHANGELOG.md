@@ -5,6 +5,26 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+### Added
+
+- Wrap stable organization plugin, plugin-version, plugin-share,
+  plugin-installation-setting, and plugin-marketplace operations.
+- Add stable and beta organization API-key deletion wrappers.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.22.0**.
+- Preserve beta plugin delete response maps after the SDK added `:plugin-id`.
+- Beta plugin content-scan `:reason` is now a keyword: anthropic-java 3.22.0
+  made it an enum.
+
+### Deprecated
+
+- `set-plugin-installation-setting` is retained as a compatibility wrapper for
+  `update-plugin-installation-setting`.
+
 ## [1.3.0] - 2026-12-11
 
 ### Added

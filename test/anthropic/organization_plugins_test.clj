@@ -18,10 +18,12 @@
             (com.anthropic.models.beta.organization.plugins.BetaPluginContentScan$Assessment/of "pass"))
            (.status
             (com.anthropic.models.beta.organization.plugins.BetaPluginContentScan$Status/of "completed"))
-           (.reason "No issues found")
+           (.reason
+            (com.anthropic.models.beta.organization.plugins.BetaPluginContentScan$Reason/of
+             "none"))
            (.build)))
       (.createdAt now)
-      (.apiActorCreatedBy "apikey_admin")
+      (.apiCreatedBy "apikey_admin")
       (.description "Shows the local forecast")
       (.displayName "Weather")
       (.latestVersionId "plgv_2")
@@ -29,11 +31,11 @@
       (.marketplaceId "pm_weather")
       (.name "weather")
       (.organizationInstallationPreference
-       (com.anthropic.models.beta.organization.plugins.BetaPlugin$OrganizationInstallationPreference/of
+       (com.anthropic.models.beta.organization.plugins.BetaPluginInstallationPreference/of
         "available"))
       (.organizationInstallationPreferenceInherited false)
       (.userOwner "usr_ada")
-      (.reach (com.anthropic.models.beta.organization.plugins.BetaPlugin$Reach/of "remote"))
+      (.reach (com.anthropic.models.beta.organization.plugins.BetaPluginReach/of "remote"))
       (.servedVersionId "plgv_2")
       (.servedVersionPinned true)
       (.updatedAt now)
@@ -43,12 +45,12 @@
   (-> (com.anthropic.models.beta.organization.plugins.installationsettings.BetaPluginInstallationSetting/builder)
       (.createdAt now)
       (.installationPreference
-       (com.anthropic.models.beta.organization.plugins.installationsettings.BetaPluginInstallationSetting$InstallationPreference/of
+       (com.anthropic.models.beta.organization.plugins.BetaPluginInstallationPreference/of
         "required"))
       (.pluginId "plg_weather")
       (.target
-       (com.anthropic.models.beta.organization.plugins.installationsettings.BetaPluginInstallationSetting$Target/ofOrganizationMember
-        "usr_ada"))
+       (com.anthropic.models.beta.organization.plugins.BetaPluginInstallationTarget/ofRbacGroup
+        "grp_engineering"))
       (.updatedAt now)
       (.build)))
 
@@ -57,14 +59,14 @@
       (.id "pm_weather")
       (.createdAt now)
       (.defaultInstallationPreference
-       (com.anthropic.models.beta.organization.pluginmarketplaces.BetaPluginMarketplace$DefaultInstallationPreference/of
+       (com.anthropic.models.beta.organization.plugins.BetaPluginInstallationPreference/of
         "available"))
       (.lastSyncEndedAt now)
       (.lastSyncReadSha "abc123")
       (.name "Weather plugins")
       (.userOwner "usr_ada")
       (.source
-       (com.anthropic.models.beta.organization.pluginmarketplaces.BetaPluginMarketplace$Source/of
+       (com.anthropic.models.beta.organization.pluginmarketplaces.BetaPluginMarketplaceSource/of
         "github"))
       (.syncStatus
        (com.anthropic.models.beta.organization.pluginmarketplaces.BetaPluginMarketplace$SyncStatus/of
@@ -82,6 +84,9 @@
       (.totalPluginCount 2)
       (.valid true)
       (.build)))
+
+(defn- stable-model [class-name]
+  (support/sdk-model class-name))
 
 (defn- exercise-single-with!
   [root interface response invoke]
@@ -219,7 +224,8 @@
         (exercise-single-with!
          :plugins
          "com.anthropic.services.blocking.beta.organization.PluginService"
-         (com.anthropic.models.beta.organization.plugins.BetaDeletedPlugin/of "plg_weather")
+         (-> (com.anthropic.models.beta.organization.plugins.BetaDeletedPlugin/builder)
+             (.id "plg_weather") (.pluginId "plg_weather") (.build))
          #(organization/delete-plugin % "plg_weather"))]
     (is (= "plg_weather" (.orElse (.pluginId params) nil)))
     (is (= {:id "plg_weather" :type "plugin_deleted"} result))))
@@ -252,8 +258,8 @@
          (-> (com.anthropic.models.beta.organization.plugins.installationsettings.BetaDeletedPluginInstallationSetting/builder)
              (.pluginId "plg_weather")
              (.target
-              (com.anthropic.models.beta.organization.plugins.installationsettings.BetaDeletedPluginInstallationSetting$Target/ofOrganizationMember
-               "usr_ada"))
+              (com.anthropic.models.beta.organization.plugins.BetaPluginInstallationTarget/ofRbacGroup
+               "grp_engineering"))
              (.build))
          #(organization/remove-plugin-installation-setting % "plg_weather" "usr_ada"))]
     (is (= "plg_weather" (.pluginId params)))
@@ -362,3 +368,247 @@
            (set (keys result))))
     (is (= "main" (:ref result)))
     (is (true? (:valid result)))))
+
+;; ---- Stable plugin administration ----------------------------------------
+
+(defn- exercise-stable-single-with!
+  [interfaces leaf-interface response invoke]
+  (let [captured (atom nil)
+        service (support/leaf-service leaf-interface response captured)
+        organization (support/path-service interfaces service)]
+    [(invoke (support/stable-client {:organization organization})) @captured]))
+
+(defn- exercise-stable-list-with!
+  [interfaces leaf-interface page-class response-class items invoke]
+  (let [captured (atom nil)
+        page-service (support/proxy-service (Class/forName leaf-interface) (fn [_ _] nil))
+        service (support/leaf-service
+                 leaf-interface
+                 (fn [[params]]
+                   (support/list-page page-class response-class page-service params items))
+                 captured)
+        organization (support/path-service interfaces service)]
+    [(invoke (support/stable-client {:organization organization})) @captured]))
+
+(deftest stable-plugin-operations-round-trip
+  (let [archive (.getBytes "stable-plugin" StandardCharsets/UTF_8)
+        interfaces ["com.anthropic.services.blocking.OrganizationService"]
+        service "com.anthropic.services.blocking.organization.PluginService"
+        [created create-params]
+        (exercise-stable-single-with!
+         interfaces service (stable-model "com.anthropic.models.organization.plugins.Plugin")
+         #(organization/create-stable-plugin % {:files [(ByteArrayInputStream. archive)]
+                                                :marketplace-id "pm_weather"
+                                                :release-notes "Initial release"}))
+        [retrieved retrieve-params]
+        (exercise-stable-single-with!
+         interfaces service (stable-model "com.anthropic.models.organization.plugins.Plugin")
+         #(organization/get-stable-plugin % "plg_weather"))
+        [updated update-params]
+        (exercise-stable-single-with!
+         interfaces service (stable-model "com.anthropic.models.organization.plugins.Plugin")
+         #(organization/update-stable-plugin % "plg_weather" {:served-version-id "plgv_3"}))
+        [listed list-params]
+        (exercise-stable-list-with!
+         interfaces service
+         "com.anthropic.models.organization.plugins.PluginListPage"
+         "com.anthropic.models.organization.plugins.PluginListPageResponse"
+         [(stable-model "com.anthropic.models.organization.plugins.Plugin")]
+         #(organization/list-stable-plugins
+           % {:created-at-gt "2026-01-01T00:00:00Z"
+              :created-at-gte "2026-02-01T00:00:00Z"
+              :created-at-lt "2026-03-01T00:00:00Z"
+              :created-at-lte "2026-04-01T00:00:00Z"
+              :limit 10 :marketplace-id "pm_weather" :organization-id "org_1"
+              :owner-type :user :owner-user-id "usr_ada" :page "page_2"}))
+        [deleted delete-params]
+        (exercise-stable-single-with!
+         interfaces service (stable-model "com.anthropic.models.organization.plugins.DeletedPlugin")
+         #(organization/delete-stable-plugin % "plg_weather"))]
+    (is (= "stable-plugin" (String. (.readAllBytes (first (.files create-params))) StandardCharsets/UTF_8)))
+    (is (= "pm_weather" (.orElse (.marketplaceId create-params) nil)))
+    (is (= "Initial release" (.orElse (.releaseNotes create-params) nil)))
+    (is (= "plg_weather" (.orElse (.pluginId retrieve-params) nil)))
+    (is (= "plg_weather" (.orElse (.pluginId update-params) nil)))
+    (is (= "plgv_3" (.servedVersionId update-params)))
+    (is (= (OffsetDateTime/parse "2026-01-01T00:00:00Z") (.orElse (.createdAtGt list-params) nil)))
+    (is (= (OffsetDateTime/parse "2026-02-01T00:00:00Z") (.orElse (.createdAtGte list-params) nil)))
+    (is (= (OffsetDateTime/parse "2026-03-01T00:00:00Z") (.orElse (.createdAtLt list-params) nil)))
+    (is (= (OffsetDateTime/parse "2026-04-01T00:00:00Z") (.orElse (.createdAtLte list-params) nil)))
+    (is (= 10 (.orElse (.limit list-params) nil)))
+    (is (= "pm_weather" (.orElse (.marketplaceId list-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId list-params) nil)))
+    (is (= "user" (.asString (.orElse (.ownerType list-params) nil))))
+    (is (= "usr_ada" (.orElse (.ownerUserId list-params) nil)))
+    (is (= "page_2" (.orElse (.page list-params) nil)))
+    (is (map? created))
+    (is (map? retrieved))
+    (is (map? updated))
+    (is (map? (first listed)))
+    (is (= "plg_weather" (.orElse (.pluginId delete-params) nil)))
+    (is (= "plugin_deleted" (:type deleted)))))
+
+(deftest stable-plugin-version-share-and-installation-operations-round-trip
+  (let [base ["com.anthropic.services.blocking.OrganizationService"
+              "com.anthropic.services.blocking.organization.PluginService"]
+        [created create-params]
+        (exercise-stable-single-with!
+         base "com.anthropic.services.blocking.organization.plugins.VersionService"
+         (stable-model "com.anthropic.models.organization.plugins.versions.PluginVersion")
+         #(organization/create-stable-plugin-version
+           % "plg_weather" {:files [(ByteArrayInputStream. (.getBytes "version"))]
+                             :release-notes "v2"}))
+        [retrieved retrieve-params]
+        (exercise-stable-single-with!
+         base "com.anthropic.services.blocking.organization.plugins.VersionService"
+         (stable-model "com.anthropic.models.organization.plugins.versions.PluginVersion")
+         #(organization/get-stable-plugin-version % "plg_weather" "plgv_2" {:organization-id "org_1"}))
+        [listed list-params]
+        (exercise-stable-list-with!
+         base "com.anthropic.services.blocking.organization.plugins.VersionService"
+         "com.anthropic.models.organization.plugins.versions.VersionListPage"
+         "com.anthropic.models.organization.plugins.versions.VersionListPageResponse"
+         [(stable-model "com.anthropic.models.organization.plugins.versions.PluginVersion")]
+         #(organization/list-stable-plugin-versions % "plg_weather"
+                                                     {:limit 20 :organization-id "org_1" :page "page_2"}))
+        [shares share-params]
+        (exercise-stable-list-with!
+         base "com.anthropic.services.blocking.organization.plugins.ShareService"
+         "com.anthropic.models.organization.plugins.shares.ShareListPage"
+         "com.anthropic.models.organization.plugins.shares.ShareListPageResponse"
+         [(stable-model "com.anthropic.models.organization.plugins.shares.PluginShare")]
+         #(organization/list-stable-plugin-shares % "plg_weather"
+                                                   {:limit 30 :organization-id "org_1" :page "page_3"
+                                                    :target-type :rbac-group}))
+        [installed installation-params]
+        (exercise-stable-single-with!
+         base "com.anthropic.services.blocking.organization.plugins.InstallationSettingService"
+         (stable-model "com.anthropic.models.organization.plugins.installationsettings.PluginInstallationSetting")
+         #(organization/update-stable-plugin-installation-setting
+           % "plg_weather" {:target "grp_engineering" :installation-preference :required}))
+        [installation-list installation-list-params]
+        (exercise-stable-list-with!
+         base "com.anthropic.services.blocking.organization.plugins.InstallationSettingService"
+         "com.anthropic.models.organization.plugins.installationsettings.InstallationSettingListPage"
+         "com.anthropic.models.organization.plugins.installationsettings.InstallationSettingListPageResponse"
+         [(stable-model "com.anthropic.models.organization.plugins.installationsettings.PluginInstallationSetting")]
+         #(organization/list-stable-plugin-installation-settings
+           % "plg_weather" {:limit 40 :organization-id "org_1" :page "page_4" :target-type :rbac-group}))
+        [_ remove-params]
+        (exercise-stable-single-with!
+         base "com.anthropic.services.blocking.organization.plugins.InstallationSettingService"
+         (stable-model "com.anthropic.models.organization.plugins.installationsettings.DeletedPluginInstallationSetting")
+         #(organization/remove-stable-plugin-installation-setting % "plg_weather" "grp_engineering"))]
+    (is (= "plg_weather" (.orElse (.pluginId create-params) nil)))
+    (is (= "v2" (.orElse (.releaseNotes create-params) nil)))
+    (is (= "plg_weather" (.pluginId retrieve-params)))
+    (is (= "plgv_2" (.orElse (.version retrieve-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId retrieve-params) nil)))
+    (is (= "plg_weather" (.orElse (.pluginId list-params) nil)))
+    (is (= 20 (.orElse (.limit list-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId list-params) nil)))
+    (is (= "page_2" (.orElse (.page list-params) nil)))
+    (is (= "plg_weather" (.orElse (.pluginId share-params) nil)))
+    (is (= 30 (.orElse (.limit share-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId share-params) nil)))
+    (is (= "page_3" (.orElse (.page share-params) nil)))
+    (is (= "rbac_group" (.asString (.orElse (.targetType share-params) nil))))
+    (is (= "plg_weather" (.pluginId installation-params)))
+    (is (= "grp_engineering" (.orElse (.target installation-params) nil)))
+    (is (= "required" (.asString (.installationPreference installation-params))))
+    (is (= "plg_weather" (.orElse (.pluginId installation-list-params) nil)))
+    (is (= 40 (.orElse (.limit installation-list-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId installation-list-params) nil)))
+    (is (= "page_4" (.orElse (.page installation-list-params) nil)))
+    (is (= "rbac_group" (.asString (.orElse (.targetType installation-list-params) nil))))
+    (is (= "plg_weather" (.pluginId remove-params)))
+    (is (= "grp_engineering" (.orElse (.target remove-params) nil)))
+    (is (map? created)) (is (map? retrieved)) (is (vector? listed))
+    (is (vector? shares)) (is (map? installed)) (is (vector? installation-list))))
+
+(deftest stable-plugin-marketplace-operations-round-trip
+  (let [interfaces ["com.anthropic.services.blocking.OrganizationService"]
+        service "com.anthropic.services.blocking.organization.PluginMarketplaceService"
+        [retrieved retrieve-params]
+        (exercise-stable-single-with!
+         interfaces service
+         (stable-model "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplace")
+         #(organization/get-stable-plugin-marketplace % "pm_weather"))
+        [updated update-params]
+        (exercise-stable-single-with!
+         interfaces service
+         (stable-model "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplace")
+         #(organization/update-stable-plugin-marketplace
+           % "pm_weather" {:default-installation-preference :available}))
+        [listed list-params]
+        (exercise-stable-list-with!
+         interfaces service
+         "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplaceListPage"
+         "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplaceListPageResponse"
+         [(stable-model "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplace")]
+         #(organization/list-stable-plugin-marketplaces
+           % {:limit 50 :organization-id "org_1" :owner-type :user
+              :page "page_2" :source :github}))
+        archive (.getBytes "PK\\003\\004stable archive" StandardCharsets/UTF_8)
+        [archive-report archive-params]
+        (exercise-stable-single-with!
+         interfaces service
+         (stable-model "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplaceValidationReport")
+         #(organization/validate-stable-plugin-marketplace-archive
+           % (ByteArrayInputStream. archive)))
+        [repository-report repository-params]
+        (exercise-stable-single-with!
+         interfaces service
+         (stable-model "com.anthropic.models.organization.pluginmarketplaces.PluginMarketplaceValidationReport")
+         #(organization/validate-stable-plugin-marketplace-repository
+           % "https://github.com/acme/weather" {:ref "main"}))]
+    (is (= "pm_weather" (.orElse (.marketplaceId retrieve-params) nil)))
+    (is (= "pm_weather" (.orElse (.marketplaceId update-params) nil)))
+    (is (= "available" (.asString (.defaultInstallationPreference update-params))))
+    (is (= 50 (.orElse (.limit list-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId list-params) nil)))
+    (is (= "user" (.asString (.orElse (.ownerType list-params) nil))))
+    (is (= "page_2" (.orElse (.page list-params) nil)))
+    (is (= "github" (.asString (.orElse (.source list-params) nil))))
+    (is (= "PK\\003\\004stable archive"
+           (String. (.readAllBytes (.archive archive-params)) StandardCharsets/UTF_8)))
+    (is (= "https://github.com/acme/weather" (.repositoryUrl repository-params)))
+    (is (= "main" (.orElse (.ref repository-params) nil)))
+    (is (map? retrieved)) (is (map? updated)) (is (vector? listed))
+    (is (map? archive-report)) (is (map? repository-report))))
+
+(deftest plugin-version-download-and-api-key-deletes-round-trip
+  (let [response (support/proxy-service
+                  (Class/forName "com.anthropic.core.http.HttpResponse")
+                  (fn [method _]
+                    (case method
+                      "body" (ByteArrayInputStream. (.getBytes "plugin zip"))
+                      nil)))
+        [bytes download-params]
+        (exercise-stable-single-with!
+         ["com.anthropic.services.blocking.OrganizationService"
+          "com.anthropic.services.blocking.organization.PluginService"]
+         "com.anthropic.services.blocking.organization.plugins.VersionService"
+         response
+         #(organization/download-stable-plugin-version % "plg_weather" "plgv_2"
+                                                     {:organization-id "org_1"}))
+        [stable-deleted stable-params]
+        (exercise-stable-single-with!
+         ["com.anthropic.services.blocking.OrganizationService"]
+         "com.anthropic.services.blocking.organization.ApiKeyService"
+         (stable-model "com.anthropic.models.organization.apikeys.DeletedApiKey")
+         #(organization/delete-api-key % "ak_stable"))
+        [beta-deleted beta-params]
+        (exercise-single-with!
+         :api-keys
+         "com.anthropic.services.blocking.beta.organization.ApiKeyService"
+         (stable-model "com.anthropic.models.beta.organization.apikeys.BetaDeletedApiKey")
+         #(organization/delete-beta-api-key % "ak_beta"))]
+    (is (= "plugin zip" (String. bytes StandardCharsets/UTF_8)))
+    (is (= "plg_weather" (.pluginId download-params)))
+    (is (= "plgv_2" (.orElse (.version download-params) nil)))
+    (is (= "org_1" (.orElse (.organizationId download-params) nil)))
+    (is (= "ak_stable" (.orElse (.apiKeyId stable-params) nil)))
+    (is (= "ak_beta" (.orElse (.apiKeyId beta-params) nil)))
+    (is (map? stable-deleted))
+    (is (map? beta-deleted))))
