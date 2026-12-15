@@ -1405,8 +1405,14 @@
                     (.type (JsonValue/from "skill_version"))
                     (.createdAt ts)
                     (.build))
-        deleted-skill (DeletedSkill/of "skill_1")
-        deleted-version (DeletedSkillVersion/of "sv_3")
+        deleted-skill (-> (DeletedSkill/builder)
+                          (.id "skill_1")
+                          (.skillId "skill_1")
+                          (.build))
+        deleted-version (-> (DeletedSkillVersion/builder)
+                            (.id "sv_3")
+                            (.skillVersionId "sv_3")
+                            (.build))
         skill-map ((resolved-fn 'skill->map) skill)
         version-map ((resolved-fn 'skill-version->map) version)]
     (is (= {:id "skill_1"
@@ -1431,6 +1437,7 @@
                  (.build))
         batch (-> (DeletedMessageBatch/builder)
                   (.id "msgbatch_1")
+                  (.messageBatchId "msgbatch_1")
                   (.type (com.anthropic.core.JsonValue/from "message_batch_deleted"))
                   (.build))]
     (is (= {:id "file_1" :deleted true :type :file-deleted}

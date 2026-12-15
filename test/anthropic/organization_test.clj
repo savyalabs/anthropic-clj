@@ -188,7 +188,7 @@
   (testing "one idiomatic fn per Organization operation is present"
     (doseq [s '[get-organization
                 get-org-user update-org-user list-org-users remove-org-user sign-out-org-user
-                get-api-key update-api-key list-api-keys
+                get-api-key update-api-key list-api-keys delete-api-key delete-beta-api-key
                 create-external-key get-external-key update-external-key
                 list-external-keys delete-external-key validate-external-key
                 create-invite get-invite list-invites delete-invite
@@ -219,6 +219,15 @@
                 list-rbac-role-permissions list-effective-spend-limits
                 list-spend-limit-increase-requests get-spend-limit-increase-request
                 approve-spend-limit-increase-request deny-spend-limit-increase-request
+                create-stable-plugin get-stable-plugin update-stable-plugin list-stable-plugins
+                delete-stable-plugin create-stable-plugin-version get-stable-plugin-version
+                list-stable-plugin-versions download-stable-plugin-version
+                list-stable-plugin-shares update-stable-plugin-installation-setting
+                list-stable-plugin-installation-settings remove-stable-plugin-installation-setting
+                get-stable-plugin-marketplace update-stable-plugin-marketplace
+                list-stable-plugin-marketplaces validate-stable-plugin-marketplace-archive
+                validate-stable-plugin-marketplace-repository
+                update-plugin-installation-setting
                 list-claude-tag-bundles get-claude-tag-bundle update-claude-tag-bundle
                 create-claude-tag-bundle-target get-claude-tag-bundle-target
                 list-claude-tag-bundle-targets delete-claude-tag-bundle-target

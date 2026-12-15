@@ -230,6 +230,7 @@
 (deftest delete-spend-limit-round-trips
   (let [response (-> (SpendLimitDeleteResponse/builder)
                      (.id "sl_monthly_org")
+                     (.spendLimitId "sl_monthly_org")
                      (.type (JsonValue/from "spend_limit_deleted"))
                      (.build))
         [result params]
@@ -363,6 +364,7 @@
 (deftest delete-rbac-group-round-trips
   (let [response (-> (DeletedRbacGroup/builder)
                      (.id "grp_engineering")
+                     (.rbacGroupId "grp_engineering")
                      (.type (JsonValue/from "rbac_group_deleted"))
                      (.build))
         [result params]
@@ -417,6 +419,7 @@
                  "com.anthropic.services.blocking.organization.RbacGroupService"
                  (-> (DeletedRbacGroup/builder)
                      (.id "grp_engineering")
+                     (.rbacGroupId "grp_engineering")
                      (.type (JsonValue/from "rbac_group_deleted"))
                      (.build))
                  captured)]

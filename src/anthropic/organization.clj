@@ -23,6 +23,7 @@
             [clojure.string :as str])
   (:import (com.anthropic.client AnthropicClient)
            (com.anthropic.core JsonValue ObjectMappers)
+           (com.anthropic.core.http HttpResponse)
            (com.anthropic.errors AnthropicException)
            (com.anthropic.models.organization.compliancesettings
                                              OrganizationComplianceSettings
@@ -482,6 +483,24 @@
                      (->wire (check-enum! status api-key-statuses :status)))))
        (mapv api-key->map (.autoPager (-> (.beta client) (.organization) (.apiKeys)
                                           (.list (.build b)))))))))
+
+(declare admin-call stable-admin-call)
+
+(defn delete-api-key
+  "Delete a stable organization API key by id."
+  [client api-key-id]
+  (with-api-errors
+    (stable-admin-call client "apiKeys" "delete"
+                       "com.anthropic.models.organization.apikeys.ApiKeyDeleteParams"
+                       {:api-key-id api-key-id})))
+
+(defn delete-beta-api-key
+  "Delete a beta organization API key by id."
+  [client api-key-id]
+  (with-api-errors
+    (admin-call client "apiKeys" "delete"
+                "com.anthropic.models.beta.organization.apikeys.ApiKeyDeleteParams"
+                {:api-key-id api-key-id})))
 
 ;; ---- External keys --------------------------------------------------------
 
@@ -1455,7 +1474,7 @@
 
 ;; ---- Beta Claude.ai project tags ------------------------------------------
 
-(declare ^:private admin-call admin-list)
+(declare ^:private admin-list)
 
 (def ^:private app-admin-params "com.anthropic.models.beta.organization.apps.")
 
@@ -1826,14 +1845,23 @@
 
 (defn get-spend-limit [client id] (with-api-errors (admin-call client "spendLimits" "retrieve" "com.anthropic.models.beta.organization.spendlimits.SpendLimitRetrieveParams" {:spend-limit-id id})))
 (defn list-spend-limits ([client] (list-spend-limits client {})) ([client opts] (with-api-errors (admin-list client "spendLimits" "com.anthropic.models.beta.organization.spendlimits.SpendLimitListParams" opts))))
-(defn delete-spend-limit [client id] (with-api-errors (admin-call client "spendLimits" "delete" "com.anthropic.models.beta.organization.spendlimits.SpendLimitDeleteParams" {:spend-limit-id id})))
+(defn delete-spend-limit [client id]
+  (with-api-errors
+    (dissoc (admin-call client "spendLimits" "delete"
+                        "com.anthropic.models.beta.organization.spendlimits.SpendLimitDeleteParams"
+                        {:spend-limit-id id})
+            :spend-limit-id)))
 (defn set-spend-limit [client changes] (with-api-errors (admin-call client "spendLimits" "set" "com.anthropic.models.beta.organization.spendlimits.SpendLimitSetParams" changes)))
 
 (defn create-rbac-group [client changes] (with-api-errors (stable-admin-call client "rbacGroups" "create" RbacGroupCreateParams changes)))
 (defn get-rbac-group [client id] (with-api-errors (stable-admin-call client "rbacGroups" "retrieve" RbacGroupRetrieveParams {:rbac-group-id id})))
 (defn update-rbac-group [client id changes] (with-api-errors (stable-admin-call client "rbacGroups" "update" RbacGroupUpdateParams (assoc changes :rbac-group-id id))))
 (defn list-rbac-groups ([client] (list-rbac-groups client {})) ([client opts] (with-api-errors (stable-admin-list client "rbacGroups" RbacGroupListParams opts))))
-(defn delete-rbac-group [client id] (with-api-errors (stable-admin-call client "rbacGroups" "delete" RbacGroupDeleteParams {:rbac-group-id id})))
+(defn delete-rbac-group [client id]
+  (with-api-errors
+    (dissoc (stable-admin-call client "rbacGroups" "delete" RbacGroupDeleteParams
+                              {:rbac-group-id id})
+            :rbac-group-id)))
 (defn get-rbac-role [client id] (with-api-errors (stable-admin-call client "rbacRoles" "retrieve" RbacRoleRetrieveParams {:rbac-role-id id})))
 (defn list-rbac-roles ([client] (list-rbac-roles client {})) ([client opts] (with-api-errors (stable-admin-list client "rbacRoles" RbacRoleListParams opts))))
 
@@ -1894,7 +1922,14 @@
 (defn get-plugin [client id] (with-api-errors (admin-call client "plugins" "retrieve" "com.anthropic.models.beta.organization.plugins.PluginRetrieveParams" {:plugin-id id})))
 (defn update-plugin [client id changes] (with-api-errors (admin-call client "plugins" "update" "com.anthropic.models.beta.organization.plugins.PluginUpdateParams" (assoc changes :plugin-id id))))
 (defn list-plugins ([client] (list-plugins client {})) ([client opts] (with-api-errors (admin-list client "plugins" "com.anthropic.models.beta.organization.plugins.PluginListParams" opts))))
-(defn delete-plugin [client id] (with-api-errors (admin-call client "plugins" "delete" "com.anthropic.models.beta.organization.plugins.PluginDeleteParams" {:plugin-id id})))
+(defn delete-plugin [client id]
+  (with-api-errors
+    ;; 3.22 adds :plugin-id to the delete model. The beta wrapper historically
+    ;; exposed only :id and :type, so preserve that public response shape.
+    (dissoc (admin-call client "plugins" "delete"
+                        "com.anthropic.models.beta.organization.plugins.PluginDeleteParams"
+                        {:plugin-id id})
+            :plugin-id)))
 
 (defn- plugin-installation-settings [client]
   (dynamic-call (dynamic-call (beta-organization client) "plugins") "installationSettings"))
@@ -1906,14 +1941,126 @@
   organization member, RBAC group, etc. the setting applies to)."
   [client plugin-id target]
   (with-api-errors (obj->clj (dynamic-call (plugin-installation-settings client) "remove" (->dynamic-params "com.anthropic.models.beta.organization.plugins.installationsettings.InstallationSettingRemoveParams" {:plugin-id plugin-id :target target})))))
-(defn set-plugin-installation-setting [client plugin-id changes]
-  (with-api-errors (obj->clj (dynamic-call (plugin-installation-settings client) "set" (->dynamic-params "com.anthropic.models.beta.organization.plugins.installationsettings.InstallationSettingSetParams" (assoc changes :plugin-id plugin-id))))))
+(defn update-plugin-installation-setting
+  "Update the beta plugin installation setting for `plugin-id`."
+  [client plugin-id changes]
+  (with-api-errors
+    (obj->clj
+     (dynamic-call (plugin-installation-settings client) "update"
+                   (->dynamic-params "com.anthropic.models.beta.organization.plugins.installationsettings.InstallationSettingUpdateParams"
+                                     (assoc changes :plugin-id plugin-id))))))
+
+(defn set-plugin-installation-setting
+  "Deprecated. Use `update-plugin-installation-setting`; this compatibility
+  wrapper invokes the SDK's replacement `update` operation."
+  [client plugin-id changes]
+  (update-plugin-installation-setting client plugin-id changes))
 
 (defn get-plugin-marketplace [client id] (with-api-errors (admin-call client "pluginMarketplaces" "retrieve" "com.anthropic.models.beta.organization.pluginmarketplaces.PluginMarketplaceRetrieveParams" {:marketplace-id id})))
 (defn update-plugin-marketplace [client id changes] (with-api-errors (admin-call client "pluginMarketplaces" "update" "com.anthropic.models.beta.organization.pluginmarketplaces.PluginMarketplaceUpdateParams" (assoc changes :marketplace-id id))))
 (defn list-plugin-marketplaces ([client] (list-plugin-marketplaces client {})) ([client opts] (with-api-errors (admin-list client "pluginMarketplaces" "com.anthropic.models.beta.organization.pluginmarketplaces.PluginMarketplaceListParams" opts))))
 (defn validate-plugin-marketplace-archive [client archive] (with-api-errors (admin-call client "pluginMarketplaces" "validateArchive" "com.anthropic.models.beta.organization.pluginmarketplaces.PluginMarketplaceValidateArchiveParams" {:archive archive})))
 (defn validate-plugin-marketplace-repository [client repository-url opts] (with-api-errors (admin-call client "pluginMarketplaces" "validateRepository" "com.anthropic.models.beta.organization.pluginmarketplaces.PluginMarketplaceValidateRepositoryParams" (assoc (or opts {}) :repository-url repository-url))))
+
+;; ---- Stable plugins -------------------------------------------------------
+;;
+;; The older beta operations retain their established unqualified names above.
+;; Stable counterparts use `stable` in the resource name so callers can select
+;; the GA API without changing the behavior of an existing public function.
+
+(def ^:private stable-plugin-params "com.anthropic.models.organization.plugins.")
+(def ^:private stable-plugin-marketplace-params
+  "com.anthropic.models.organization.pluginmarketplaces.")
+
+(defn create-stable-plugin [client changes]
+  (with-api-errors (stable-admin-call client "plugins" "create"
+                                      (str stable-plugin-params "PluginCreateParams") changes)))
+(defn get-stable-plugin [client id]
+  (with-api-errors (stable-admin-call client "plugins" "retrieve"
+                                      (str stable-plugin-params "PluginRetrieveParams") {:plugin-id id})))
+(defn update-stable-plugin [client id changes]
+  (with-api-errors (stable-admin-call client "plugins" "update"
+                                      (str stable-plugin-params "PluginUpdateParams")
+                                      (assoc changes :plugin-id id))))
+(defn list-stable-plugins
+  ([client] (list-stable-plugins client {}))
+  ([client opts] (with-api-errors (stable-admin-list client "plugins"
+                                                    (str stable-plugin-params "PluginListParams") opts))))
+(defn delete-stable-plugin [client id]
+  (with-api-errors (stable-admin-call client "plugins" "delete"
+                                      (str stable-plugin-params "PluginDeleteParams") {:plugin-id id})))
+
+(defn create-stable-plugin-version [client plugin-id changes]
+  (with-api-errors (stable-admin-call client ["plugins" "versions"] "create"
+                                      (str stable-plugin-params "versions.VersionCreateParams")
+                                      (assoc changes :plugin-id plugin-id))))
+(defn get-stable-plugin-version
+  ([client plugin-id version] (get-stable-plugin-version client plugin-id version {}))
+  ([client plugin-id version opts]
+   (with-api-errors (stable-admin-call client ["plugins" "versions"] "retrieve"
+                                       (str stable-plugin-params "versions.VersionRetrieveParams")
+                                       (assoc opts :plugin-id plugin-id :version version)))))
+(defn list-stable-plugin-versions
+  ([client plugin-id] (list-stable-plugin-versions client plugin-id {}))
+  ([client plugin-id opts]
+   (with-api-errors (stable-admin-list client ["plugins" "versions"]
+                                       (str stable-plugin-params "versions.VersionListParams")
+                                       (assoc opts :plugin-id plugin-id)))))
+(defn download-stable-plugin-version
+  "Download a stable plugin version archive, returning its contents as bytes."
+  (^bytes [client plugin-id version]
+   (download-stable-plugin-version client plugin-id version {}))
+  (^bytes [client plugin-id version opts]
+   (with-api-errors
+     (let [^HttpResponse response
+           (dynamic-call (stable-admin-service client ["plugins" "versions"]) "download"
+                         (->dynamic-params (str stable-plugin-params "versions.VersionDownloadParams")
+                                           (assoc opts :plugin-id plugin-id :version version)))]
+       (with-open [body (.body response)]
+         (.readAllBytes body))))))
+
+(defn list-stable-plugin-shares
+  ([client plugin-id] (list-stable-plugin-shares client plugin-id {}))
+  ([client plugin-id opts]
+   (with-api-errors (stable-admin-list client ["plugins" "shares"]
+                                       (str stable-plugin-params "shares.ShareListParams")
+                                       (assoc opts :plugin-id plugin-id)))))
+
+(defn update-stable-plugin-installation-setting [client plugin-id changes]
+  (with-api-errors (stable-admin-call client ["plugins" "installationSettings"] "update"
+                                      (str stable-plugin-params "installationsettings.InstallationSettingUpdateParams")
+                                      (assoc changes :plugin-id plugin-id))))
+(defn list-stable-plugin-installation-settings
+  ([client plugin-id] (list-stable-plugin-installation-settings client plugin-id {}))
+  ([client plugin-id opts]
+   (with-api-errors (stable-admin-list client ["plugins" "installationSettings"]
+                                       (str stable-plugin-params "installationsettings.InstallationSettingListParams")
+                                       (assoc opts :plugin-id plugin-id)))))
+(defn remove-stable-plugin-installation-setting [client plugin-id target]
+  (with-api-errors (stable-admin-call client ["plugins" "installationSettings"] "remove"
+                                      (str stable-plugin-params "installationsettings.InstallationSettingRemoveParams")
+                                      {:plugin-id plugin-id :target target})))
+
+(defn get-stable-plugin-marketplace [client id]
+  (with-api-errors (stable-admin-call client "pluginMarketplaces" "retrieve"
+                                      (str stable-plugin-marketplace-params "PluginMarketplaceRetrieveParams")
+                                      {:marketplace-id id})))
+(defn update-stable-plugin-marketplace [client id changes]
+  (with-api-errors (stable-admin-call client "pluginMarketplaces" "update"
+                                      (str stable-plugin-marketplace-params "PluginMarketplaceUpdateParams")
+                                      (assoc changes :marketplace-id id))))
+(defn list-stable-plugin-marketplaces
+  ([client] (list-stable-plugin-marketplaces client {}))
+  ([client opts] (with-api-errors (stable-admin-list client "pluginMarketplaces"
+                                                    (str stable-plugin-marketplace-params "PluginMarketplaceListParams") opts))))
+(defn validate-stable-plugin-marketplace-archive [client archive]
+  (with-api-errors (stable-admin-call client "pluginMarketplaces" "validateArchive"
+                                      (str stable-plugin-marketplace-params "PluginMarketplaceValidateArchiveParams")
+                                      {:archive archive})))
+(defn validate-stable-plugin-marketplace-repository [client repository-url opts]
+  (with-api-errors (stable-admin-call client "pluginMarketplaces" "validateRepository"
+                                      (str stable-plugin-marketplace-params "PluginMarketplaceValidateRepositoryParams")
+                                      (assoc (or opts {}) :repository-url repository-url))))
 ;; ---- Claude Tag ------------------------------------------------------------
 ;; Settings maps (`:enabled`, `:model`, `:instructions`, `:environment-id`,
 ;; `:guest-policy {:type :allow|:restrict|:channel-only}`,

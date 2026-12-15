@@ -141,7 +141,10 @@
 (deftest delete-telemetry-destination-round-trips
   (let [[result params]
         (support/exercise-path! :telemetry-destinations [] destinations
-                                (BetaDeletedTelemetryDestination/of "td_1")
+                                (-> (BetaDeletedTelemetryDestination/builder)
+                                    (.id "td_1")
+                                    (.telemetryDestinationId "td_1")
+                                    (.build))
                                 #(organization/delete-telemetry-destination % "td_1"))]
     (is (= "td_1" (present (.destinationId params))))
     (is (= "td_1" (:id result)))))
@@ -271,7 +274,10 @@
 (deftest delete-webhook-endpoint-round-trips
   (let [[result params]
         (support/exercise-path! :webhooks [] webhooks
-                                (BetaDeletedOrganizationWebhookEndpoint/of "whep_1")
+                                (-> (BetaDeletedOrganizationWebhookEndpoint/builder)
+                                    (.id "whep_1")
+                                    (.webhookEndpointId "whep_1")
+                                    (.build))
                                 #(organization/delete-webhook-endpoint % "whep_1"))]
     (is (= "whep_1" (present (.webhookEndpointId params))))
     (is (= "whep_1" (:id result)))))
@@ -279,7 +285,9 @@
 (deftest regenerate-webhook-signing-secret-round-trips
   (let [[result params]
         (support/exercise-path! :webhooks [] webhooks
-                                (BetaOrganizationWebhookEndpointSigningSecret/of "whsec_2")
+                                (-> (BetaOrganizationWebhookEndpointSigningSecret/builder)
+                                    (.signingSecret "whsec_2")
+                                    (.build))
                                 #(organization/regenerate-webhook-signing-secret % "whep_1"))]
     (is (= "whep_1" (present (.webhookEndpointId params))))
     (is (= "whsec_2" (:signing-secret result)))))

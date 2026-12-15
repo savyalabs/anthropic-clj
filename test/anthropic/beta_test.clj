@@ -2752,6 +2752,7 @@
               (.build))
         d (-> (BetaDeletedSkillVersion/builder)
               (.id "sv_1")
+              (.skillVersionId "sv_1")
               (.type (JsonValue/from "skill_version_deleted"))
               (.build))
         m (skill-version->map r)]
@@ -3011,6 +3012,7 @@
               (.build))
         d (-> (BetaEnvironmentDeleteResponse/builder)
               (.id "env_1")
+              (.environmentId "env_1")
               (.type (JsonValue/from "environment_deleted"))
               (.build))
         m (environment->map r)]
@@ -3174,6 +3176,7 @@
   (let [ts (java.time.OffsetDateTime/parse "2026-07-04T00:00:00Z")
         data (-> (BetaWebhookSessionCreatedEventData/builder)
                  (.id "sess_1")
+                 (.sessionId "sess_1")
                  (.organizationId "org_1")
                  (.workspaceId "ws_1")
                  (.type (com.anthropic.core.JsonValue/from "session.created"))
@@ -3193,7 +3196,7 @@
 
 (deftest beta-253-session-budget-webhook-mapping
   (let [data (-> (com.anthropic.models.beta.webhooks.BetaWebhookSessionBudgetReachedEventData/builder)
-                 (.id "sess_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                 (.id "sess_1") (.sessionId "sess_1") (.organizationId "org_1") (.workspaceId "ws_1")
                  (.type (JsonValue/from "session.budget_reached")) (.build))
         event (-> (UnwrapWebhookEvent/builder)
                   (.id "evt_budget")
@@ -3219,13 +3222,13 @@
     (is (= {:type :external-storage-failed :data-id "est_1" :organization-id "org_1"}
            (select-keys (event (BetaWebhookEventData/ofExternalStorageFailed
                                 (-> (com.anthropic.models.beta.webhooks.BetaWebhookExternalStorageFailedEventData/builder)
-                                    (.id "est_1") (.organizationId "org_1")
+                                    (.id "est_1") (.externalStorageId "est_1") (.organizationId "org_1")
                                     (.type (JsonValue/from "external_storage.failed")) .build)))
                         [:type :data-id :organization-id :workspace-id])))
     (is (= {:type :external-storage-recovered :data-id "est_1" :organization-id "org_1"}
            (select-keys (event (BetaWebhookEventData/ofExternalStorageRecovered
                                 (-> (com.anthropic.models.beta.webhooks.BetaWebhookExternalStorageRecoveredEventData/builder)
-                                    (.id "est_1") (.organizationId "org_1")
+                                    (.id "est_1") (.externalStorageId "est_1") (.organizationId "org_1")
                                     (.type (JsonValue/from "external_storage.recovered")) .build)))
                         [:type :data-id :organization-id :workspace-id])))))
 
@@ -3252,25 +3255,25 @@
              [:type :data-id :organization-id :workspace-id])))]
     (doseq [[type data]
             [[:environment-created (-> (BetaWebhookEnvironmentCreatedEventData/builder)
-                                       (.id "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                       (.id "env_1") (.environmentId "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                        (.type (com.anthropic.core.JsonValue/from "environment.created")) (.build))]
              [:environment-updated (-> (BetaWebhookEnvironmentUpdatedEventData/builder)
-                                       (.id "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                       (.id "env_1") (.environmentId "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                        (.type (com.anthropic.core.JsonValue/from "environment.updated")) (.build))]
              [:environment-archived (-> (BetaWebhookEnvironmentArchivedEventData/builder)
-                                        (.id "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                        (.id "env_1") (.environmentId "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                         (.type (com.anthropic.core.JsonValue/from "environment.archived")) (.build))]
              [:environment-deleted (-> (BetaWebhookEnvironmentDeletedEventData/builder)
-                                       (.id "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                       (.id "env_1") (.environmentId "env_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                        (.type (com.anthropic.core.JsonValue/from "environment.deleted")) (.build))]
              [:memory-store-created (-> (BetaWebhookMemoryStoreCreatedEventData/builder)
-                                        (.id "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                        (.id "ms_1") (.memoryStoreId "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                         (.type (com.anthropic.core.JsonValue/from "memory_store.created")) (.build))]
              [:memory-store-archived (-> (BetaWebhookMemoryStoreArchivedEventData/builder)
-                                         (.id "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                         (.id "ms_1") (.memoryStoreId "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                          (.type (com.anthropic.core.JsonValue/from "memory_store.archived")) (.build))]
              [:memory-store-deleted (-> (BetaWebhookMemoryStoreDeletedEventData/builder)
-                                        (.id "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                                        (.id "ms_1") (.memoryStoreId "ms_1") (.organizationId "org_1") (.workspaceId "ws_1")
                                         (.type (com.anthropic.core.JsonValue/from "memory_store.deleted")) (.build))]]]
       (is (= {:type type
               :data-id (if (clojure.string/starts-with? (name type) "environment") "env_1" "ms_1")
@@ -3308,12 +3311,12 @@
           [[{:type :external-key-failed :data-id "key_1" :organization-id "org_1"}
             (BetaWebhookEventData/ofExternalKeyFailed
              (-> (BetaWebhookExternalKeyFailedEventData/builder)
-                 (.id "key_1") (.organizationId "org_1")
+                 (.id "key_1") (.externalKeyId "key_1") (.organizationId "org_1")
                  (.type (JsonValue/from "external_key.failed")) (.build)))]
            [{:type :external-key-recovered :data-id "key_1" :organization-id "org_1"}
             (BetaWebhookEventData/ofExternalKeyRecovered
              (-> (BetaWebhookExternalKeyRecoveredEventData/builder)
-                 (.id "key_1") (.organizationId "org_1")
+                 (.id "key_1") (.externalKeyId "key_1") (.organizationId "org_1")
                  (.type (JsonValue/from "external_key.recovered")) (.build)))] ]]
     (is (= expected
            (select-keys
@@ -3434,7 +3437,7 @@
             #(BetaWebhookEventData/ofUserProfileEnforcementActionResolved %)]]]
     (let [builder (clojure.lang.Reflector/invokeStaticMethod data-class "builder" (object-array 0))
           data (-> builder
-                   (doto (.id "uprof_1") (.enforcementActionId "enf_1")
+                   (doto (.id "uprof_1") (.userProfileId "uprof_1") (.enforcementActionId "enf_1")
                      (.organizationId "org_1") (.type (JsonValue/from wire)))
                    (.build))
           event (-> (UnwrapWebhookEvent/builder)
@@ -3450,7 +3453,7 @@
 
 (deftest webhook-user-profile-program-status-updated-converts
   (let [data (-> (com.anthropic.models.beta.webhooks.BetaWebhookUserProfileProgramStatusUpdatedEventData/builder)
-                 (.id "uprof_1") (.organizationId "org_1")
+                 (.id "uprof_1") (.userProfileId "uprof_1") (.organizationId "org_1")
                  (.type (JsonValue/from "user_profile.program_status_updated"))
                  (.build))
         event (-> (UnwrapWebhookEvent/builder)
@@ -3473,10 +3476,12 @@
            [:vault-created com.anthropic.models.beta.webhooks.BetaWebhookVaultCreatedEventData
             #(BetaWebhookEventData/ofVaultCreated %)]]]
     (let [builder (clojure.lang.Reflector/invokeStaticMethod data-class "builder" (object-array 0))
-          data (-> builder
-                   (doto (.id "obj_1") (.organizationId "org_1") (.workspaceId "ws_1")
-                     (.type (JsonValue/from "x")))
-                   (.build))
+          _ (doto builder (.id "obj_1") (.organizationId "org_1") (.workspaceId "ws_1")
+                    (.type (JsonValue/from "x")))
+          _ (case type
+              :session-pending (.sessionId builder "obj_1")
+              :vault-created (.vaultId builder "obj_1"))
+          data (.build builder)
           event (-> (UnwrapWebhookEvent/builder)
                     (.id "evt_generic")
                     (.createdAt (java.time.OffsetDateTime/parse "2026-10-05T00:00:00Z"))
