@@ -2101,6 +2101,19 @@
     (is (= :mcp-server-name-invalid
            (get-in (ex-data ex) [:error-details :error-code])))))
 
+(deftest sdk-3-24-organization-disabled-error-details-in-ex-data
+  (doseq [[exception-class error-code]
+          [[com.anthropic.models.OrganizationMediaUrlsDisabledException
+            "organization_media_urls_disabled"]
+           [com.anthropic.models.beta.BetaOrganizationMcpServersDisabledException
+            "organization_mcp_servers_disabled"]]]
+    (let [ex (normalize
+              (service-ex exception-class
+                          {"type" "invalid_request_error"
+                           "details" {"error_code" error-code}}))]
+      (is (= (keyword (str/replace error-code "_" "-"))
+             (get-in (ex-data ex) [:error-details :error-code]))))))
+
 (deftest sdk-3-19-error-detail-codes-remain-keyed-data
   (doseq [code ["inference_geo_required" "compliance_api_in_use"
                 "linked_billing_required" "media_download_failed"
