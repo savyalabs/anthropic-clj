@@ -34,9 +34,7 @@
     "display_name" "Collector"
     "endpoint_url" "https://otel.example.com/v1"
     "header_names" ["Authorization"]
-    "delivery_health" {"last_error" nil "last_error_at" nil
-                       "last_success_at" "2026-10-02T08:05:00Z"
-                       "traces" {"last_error" "collector unavailable"
+    "delivery_health" {"traces" {"last_error" "collector unavailable"
                                  "last_error_at" "2026-10-02T08:06:00Z"
                                  "last_success_at" "2026-10-02T08:05:30Z"}}
     "state" {"type" "enabled"}
@@ -105,7 +103,6 @@
     (is (= {:type :include :workspace-ids ["wrkspc_1"]} (:workspaces result)))
     (is (= {:enabled true :content-mode :redacted :max-content-bytes 2048 :endpoint-url nil}
            (:traces result)))
-    (is (= "2026-10-02T08:05:00Z" (get-in result [:delivery-health :last-success-at])))
     (is (= {:last-error "collector unavailable"
             :last-error-at "2026-10-02T08:06:00Z"
             :last-success-at "2026-10-02T08:05:30Z"}
@@ -142,12 +139,148 @@
   (let [[result params]
         (support/exercise-path! :telemetry-destinations [] destinations
                                 (-> (BetaDeletedTelemetryDestination/builder)
-                                    (.id "td_1")
                                     (.telemetryDestinationId "td_1")
                                     (.build))
                                 #(organization/delete-telemetry-destination % "td_1"))]
     (is (= "td_1" (present (.destinationId params))))
     (is (= "td_1" (:id result)))))
+
+(defn- stable-single
+  [interfaces leaf-interface response invoke]
+  (let [captured (atom nil)
+        service (support/leaf-service leaf-interface response captured)]
+    [(invoke (support/stable-client {:organization (support/path-service interfaces service)}))
+     @captured]))
+
+(defn- stable-list
+  [interfaces leaf-interface page-class response-class items invoke]
+  (let [captured (atom nil)
+        page-service (support/proxy-service (Class/forName leaf-interface) (fn [_ _] nil))
+        service (support/leaf-service leaf-interface
+                                      (fn [[params]]
+                                        (support/list-page page-class response-class page-service params items))
+                                      captured)]
+    [(invoke (support/stable-client {:organization (support/path-service interfaces service)}))
+     @captured]))
+
+(defn- stable-destination []
+  (support/from-json
+   "com.anthropic.models.organization.telemetrydestinations.TelemetryDestination"
+   {"id" "td_1" "type" "telemetry_destination"
+    "created_at" "2026-10-02T08:00:00Z" "updated_at" "2026-10-02T08:00:00Z"
+    "endpoint_url" "https://otel.example.com/v1" "header_names" ["Authorization"]
+    "display_name" "Collector" "state" {"type" "enabled"}
+    "traces" {"enabled" true "content_mode" "redacted" "max_content_bytes" 2048}
+    "workspaces" {"type" "include" "workspace_ids" ["wrkspc_1"]}
+    "delivery_health" {"traces" {"last_error" "collector unavailable"
+                                    "last_error_at" "2026-10-02T08:06:00Z"
+                                    "last_success_at" "2026-10-02T08:05:30Z"}}}))
+
+(deftest stable-telemetry-destination-operations-are-public
+  (doseq [sym '[create-stable-telemetry-destination
+                get-stable-telemetry-destination
+                update-stable-telemetry-destination
+                list-stable-telemetry-destinations
+                delete-stable-telemetry-destination
+                test-stable-telemetry-destination
+                add-stable-telemetry-destination-workspace
+                list-stable-telemetry-destination-workspaces
+                remove-stable-telemetry-destination-workspace]]
+    (is (if-let [v (ns-resolve 'anthropic.organization sym)] (fn? @v) false)
+        (str sym " is public"))))
+
+(deftest stable-telemetry-destination-operations-build-all-params
+  (let [root ["com.anthropic.services.blocking.OrganizationService"]
+        service "com.anthropic.services.blocking.organization.TelemetryDestinationService"
+        workspaces (conj root service)
+        workspace-service "com.anthropic.services.blocking.organization.telemetrydestinations.WorkspaceService"
+        [created create-params]
+        (stable-single root service (stable-destination)
+                       #(organization/create-stable-telemetry-destination
+                         % {:endpoint-url "https://otel.example.com/v1"
+                            :display-name "Collector" :headers {"Authorization" "Bearer s3cret"}
+                            :traces {:enabled true :content-mode :redacted :max-content-bytes 2048}
+                            :workspaces {:type :include :workspace-ids ["wrkspc_1"]}}))
+        [retrieved retrieve-params]
+        (stable-single root service (stable-destination)
+                       #(organization/get-stable-telemetry-destination % "td_1"))
+        [updated update-params]
+        (stable-single root service (stable-destination)
+                       #(organization/update-stable-telemetry-destination
+                         % "td_1" {:endpoint-url "https://otel.example.com/v2"
+                                    :display-name "Paused" :headers {"X-Trace" "yes"}
+                                    :state {:type :disabled}
+                                    :traces {:enabled false :content-mode :redacted :max-content-bytes 1}
+                                    :workspaces {:type :all}}))
+        [listed list-params]
+        (stable-list root service
+                     "com.anthropic.models.organization.telemetrydestinations.TelemetryDestinationListPage"
+                     "com.anthropic.models.organization.telemetrydestinations.TelemetryDestinationListPageResponse"
+                     [(stable-destination)]
+                     #(organization/list-stable-telemetry-destinations
+                       % {:limit 10 :page "p2" :workspace-ids ["wrkspc_1" "wrkspc_2"]}))
+        [deleted delete-params]
+        (stable-single root service
+                       (support/from-json "com.anthropic.models.organization.telemetrydestinations.DeletedTelemetryDestination"
+                                          {"telemetry_destination_id" "td_1" "type" "telemetry_destination_deleted"})
+                       #(organization/delete-stable-telemetry-destination % "td_1"))
+        [tested test-params]
+        (stable-single root service
+                       (support/from-json "com.anthropic.models.organization.telemetrydestinations.TelemetryDestinationTestResponse"
+                                          {"result" {"type" "success"}})
+                       #(organization/test-stable-telemetry-destination % "td_1"))
+        [added add-params]
+        (stable-single workspaces workspace-service
+                       (support/from-json "com.anthropic.models.organization.telemetrydestinations.workspaces.TelemetryDestinationWorkspace"
+                                          {"type" "telemetry_destination_workspace" "telemetry_destination_id" "td_1"
+                                           "workspace_id" "wrkspc_1" "created_at" "2026-10-02T08:00:00Z"})
+                       #(organization/add-stable-telemetry-destination-workspace % "td_1" "wrkspc_1"))
+        [workspace-list workspace-list-params]
+        (stable-list workspaces workspace-service
+                     "com.anthropic.models.organization.telemetrydestinations.workspaces.WorkspaceListPage"
+                     "com.anthropic.models.organization.telemetrydestinations.workspaces.WorkspaceListPageResponse"
+                     [(support/from-json "com.anthropic.models.organization.telemetrydestinations.workspaces.TelemetryDestinationWorkspace"
+                                         {"type" "telemetry_destination_workspace" "telemetry_destination_id" "td_1"
+                                          "workspace_id" "wrkspc_1" "created_at" "2026-10-02T08:00:00Z"})]
+                     #(organization/list-stable-telemetry-destination-workspaces % "td_1" {:limit 4 :page "p2"}))
+        [removed remove-params]
+        (stable-single workspaces workspace-service
+                       (support/from-json "com.anthropic.models.organization.telemetrydestinations.workspaces.DeletedTelemetryDestinationWorkspace"
+                                          {"type" "telemetry_destination_workspace_deleted" "telemetry_destination_id" "td_1"
+                                           "workspace_id" "wrkspc_1"})
+                       #(organization/remove-stable-telemetry-destination-workspace % "td_1" "wrkspc_1"))]
+    (is (= "https://otel.example.com/v1" (.endpointUrl create-params)))
+    (is (= "Collector" (present (.displayName create-params))))
+    (is (= "Bearer s3cret" (str (get (._additionalProperties (present (.headers create-params))) "Authorization"))))
+    (is (= :redacted (keyword (.asString (present (.contentMode (present (.traces create-params))))))))
+    (is (= ["wrkspc_1"] (vec (present (.workspaceIds (.asInclude (.workspaces create-params)))))))
+    (is (= "td_1" (present (.destinationId retrieve-params))))
+    (is (= "td_1" (present (.destinationId update-params))))
+    (is (= "https://otel.example.com/v2" (present (.endpointUrl update-params))))
+    (is (= "yes" (str (get (._additionalProperties (present (.headers update-params))) "X-Trace"))))
+    (is (.isDisabled (present (.state update-params))))
+    (is (.isAll (present (.workspaces update-params))))
+    (is (= 10 (present (.limit list-params))))
+    (is (= "p2" (present (.page list-params))))
+    (is (= ["wrkspc_1" "wrkspc_2"] (vec (present (.workspaceIds list-params)))))
+    (is (= "td_1" (present (.destinationId delete-params))))
+    (is (= "td_1" (present (.destinationId test-params))))
+    (is (= "td_1" (.destinationId add-params)))
+    (is (= "wrkspc_1" (present (.workspaceId add-params))))
+    (is (= "td_1" (present (.destinationId workspace-list-params))))
+    (is (= 4 (present (.limit workspace-list-params))))
+    (is (= "p2" (present (.page workspace-list-params))))
+    (is (= "td_1" (.destinationId remove-params)))
+    (is (= "wrkspc_1" (present (.workspaceId remove-params))))
+    (is (= "td_1" (:id created)))
+    (is (= :enabled (:type (:state retrieved))))
+    (is (= "td_1" (:id updated)))
+    (is (= ["td_1"] (mapv :id listed)))
+    (is (= "td_1" (:telemetry-destination-id deleted)))
+    (is (= :success (get-in tested [:result :type])))
+    (is (= "wrkspc_1" (:workspace-id added)))
+    (is (= ["wrkspc_1"] (mapv :workspace-id workspace-list)))
+    (is (= "wrkspc_1" (:workspace-id removed)))))
 
 (deftest test-telemetry-destination-round-trips
   (let [response (BetaTelemetryDestinationTestResponse/of

@@ -2285,7 +2285,14 @@
 (defn delete-telemetry-destination
   "Delete a telemetry destination. Returns the delete response as a map."
   [client destination-id]
-  (with-api-errors (admin-call client "telemetryDestinations" "delete" (str telemetry-params "TelemetryDestinationDeleteParams") {:destination-id destination-id})))
+  (with-api-errors
+    (let [result (admin-call client "telemetryDestinations" "delete"
+                             (str telemetry-params "TelemetryDestinationDeleteParams")
+                             {:destination-id destination-id})]
+      ;; anthropic-java 3.23 renamed the deleted object's wire field from `id`
+      ;; to `telemetry_destination_id`. Keep the established public `:id`.
+      (cond-> result
+        (:telemetry-destination-id result) (assoc :id (:telemetry-destination-id result))))))
 (defn test-telemetry-destination
   "Send a test export to a telemetry destination. Returns `{:result {:type
   :success}}` or a `:failure` result with its reason."
@@ -2304,6 +2311,46 @@
   "Remove a workspace from a telemetry destination's workspace list."
   [client destination-id workspace-id]
   (with-api-errors (admin-call client ["telemetryDestinations" "workspaces"] "remove" (str telemetry-params "workspaces.WorkspaceRemoveParams") {:destination-id destination-id :workspace-id workspace-id})))
+
+;; Stable counterparts intentionally retain `stable` in their names: the
+;; unqualified names above remain the pre-existing beta API.
+(def ^:private stable-telemetry-params
+  "com.anthropic.models.organization.telemetrydestinations.")
+
+(defn create-stable-telemetry-destination [client changes]
+  (with-api-errors (stable-admin-call client "telemetryDestinations" "create"
+                                      (str stable-telemetry-params "TelemetryDestinationCreateParams") changes)))
+(defn get-stable-telemetry-destination [client id]
+  (with-api-errors (stable-admin-call client "telemetryDestinations" "retrieve"
+                                      (str stable-telemetry-params "TelemetryDestinationRetrieveParams") {:destination-id id})))
+(defn update-stable-telemetry-destination [client id changes]
+  (with-api-errors (stable-admin-call client "telemetryDestinations" "update"
+                                      (str stable-telemetry-params "TelemetryDestinationUpdateParams")
+                                      (assoc changes :destination-id id))))
+(defn list-stable-telemetry-destinations
+  ([client] (list-stable-telemetry-destinations client {}))
+  ([client opts] (with-api-errors (stable-admin-list client "telemetryDestinations"
+                                                    (str stable-telemetry-params "TelemetryDestinationListParams") opts))))
+(defn delete-stable-telemetry-destination [client id]
+  (with-api-errors (stable-admin-call client "telemetryDestinations" "delete"
+                                      (str stable-telemetry-params "TelemetryDestinationDeleteParams") {:destination-id id})))
+(defn test-stable-telemetry-destination [client id]
+  (with-api-errors (stable-admin-call client "telemetryDestinations" "test"
+                                      (str stable-telemetry-params "TelemetryDestinationTestParams") {:destination-id id})))
+(defn add-stable-telemetry-destination-workspace [client destination-id workspace-id]
+  (with-api-errors (stable-admin-call client ["telemetryDestinations" "workspaces"] "add"
+                                      (str stable-telemetry-params "workspaces.WorkspaceAddParams")
+                                      {:destination-id destination-id :workspace-id workspace-id})))
+(defn list-stable-telemetry-destination-workspaces
+  ([client destination-id] (list-stable-telemetry-destination-workspaces client destination-id {}))
+  ([client destination-id opts]
+   (with-api-errors (stable-admin-list client ["telemetryDestinations" "workspaces"]
+                                       (str stable-telemetry-params "workspaces.WorkspaceListParams")
+                                       (assoc opts :destination-id destination-id)))))
+(defn remove-stable-telemetry-destination-workspace [client destination-id workspace-id]
+  (with-api-errors (stable-admin-call client ["telemetryDestinations" "workspaces"] "remove"
+                                      (str stable-telemetry-params "workspaces.WorkspaceRemoveParams")
+                                      {:destination-id destination-id :workspace-id workspace-id})))
 
 ;; ---- Organization webhook endpoints ---------------------------------------
 
