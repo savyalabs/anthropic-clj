@@ -5,6 +5,19 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Added
+
+- Return organization media URL and MCP server disabled typed error details as
+  keyworded Clojure maps.
+- Return Claude Apps tagged request counts in stable and beta organization user
+  activity analytics.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.24.0**.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added

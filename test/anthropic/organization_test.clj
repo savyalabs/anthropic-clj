@@ -22,6 +22,41 @@
   (let [v (ns-resolve 'anthropic.organization sym)]
     (when v @v)))
 
+(deftest analytics-user-activity-includes-claude-apps-tagged-request-count
+  (let [obj->clj (private-fn 'obj->clj)
+        mapper (com.anthropic.core.ObjectMappers/jsonMapper)
+        activity {"chat_metrics" {"connectors_used_count" 0
+                                               "distinct_artifacts_created_count" 0
+                                               "distinct_projects_created_count" 0
+                                               "message_count" 0}
+                               "claude_code_metrics" {"core_metrics" {"acceptance_rate" 0
+                                                                       "lines_added" 0
+                                                                       "lines_deleted" 0
+                                                                       "suggestion_events_count" 0}
+                                                      "tool_actions" {"edit_tool_count" 0
+                                                                      "notebook_edit_tool_count" 0
+                                                                      "write_tool_count" 0}}
+                               "cowork_metrics" {"action_count" 0
+                                                 "artifacts_created_count" 0
+                                                 "connectors_used_count" 0
+                                                 "dispatch_turn_count" 0
+                                                 "message_count" 0
+                                                 "skills_used_count" 0}
+                               "design_metrics" {"distinct_projects_created_count" 0
+                                                 "message_count" 0}
+                               "office_metrics" {}
+                               "science_metrics" {"delegation_count" 0
+                                                  "message_count" 0
+                                                  "remote_compute_job_count" 0
+                                                  "skills_used_count" 0}
+                               "web_search_count" 0
+                               "claude_apps_tagged_request_count" 7}]
+    (doseq [activity-class
+            [com.anthropic.models.organization.analytics.AnalyticsUserActivity
+             com.anthropic.models.beta.organization.analytics.BetaAnalyticsUserActivity]]
+      (is (= 7 (:claude-apps-tagged-request-count
+                (obj->clj (.convertValue mapper activity activity-class))))))))
+
 (deftest workspace-list-params-support-include-default
   (let [build-params (private-fn '->workspace-list-params)
         true-params (build-params {:include-default true})
