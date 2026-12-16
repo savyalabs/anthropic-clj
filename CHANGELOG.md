@@ -5,6 +5,23 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-16
+
+### Added
+
+- Wrap stable organization telemetry destination create, retrieve, update,
+  list, delete, test, and workspace add, list, and remove operations.
+- Return new Bedrock managed-agent IAM and root-user actor fields, plus
+  organization plugin IDs and qualified plugin names in analytics activity.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.23.0**.
+- Preserve beta telemetry-delete `:id` from the SDK's replacement
+  `:telemetry-destination-id` field.
+- Telemetry destination `:delivery-health` now contains only `:traces`; the
+  SDK no longer provides its former top-level error and success fields.
+
 ## [1.4.0] - 2026-12-14
 
 ### Added

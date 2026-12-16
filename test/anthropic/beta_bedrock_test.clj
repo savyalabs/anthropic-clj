@@ -78,6 +78,38 @@
                           [{:type :user-mcp-elicitation-response :mcp-elicitation-id "el_1" :action :accept} "user_mcp_elicitation_response"]]]
       (is (= type (str (.type (sdk/->sdk-object event-class event))))))))
 
+(deftest generic-response-conversion-keeps-new-bedrock-actors-and-analytics-fields
+  (let [iam-user {"type" "iam_user_actor" "arn" "arn:aws:iam::1:user/ada" "iam_user_id" "AIDA"}
+        root-user {"type" "root_user_actor" "arn" "arn:aws:iam::1:root"}
+        agent (sdk-response "com.anthropic.models.beta.bedrock.agents.BetaManagedAgentsBedrockAgent"
+                            {"id" "agent_1" "name" "helper" "type" "bedrock" "created_by" iam-user})
+        store (sdk-response "com.anthropic.models.beta.bedrock.memorystores.BetaManagedAgentsBedrockMemoryStore"
+                            {"id" "store_1" "name" "store" "type" "bedrock" "created_by" root-user})
+        version (sdk-response "com.anthropic.models.beta.bedrock.memorystores.memoryversions.BetaManagedAgentsBedrockMemoryVersion"
+                              {"id" "version_1" "memory_id" "memory_1" "memory_store_id" "store_1"
+                               "created_at" "2026-10-02T08:00:00Z" "operation" "create" "type" "memory_version"
+                               "created_by" iam-user "redacted_by" root-user})
+        event (sdk-response "com.anthropic.models.beta.bedrock.sessions.events.BetaManagedAgentsBedrockSessionEvent"
+                            {"id" "event_1" "type" "user_interrupt" "sent_by" iam-user})
+        stable-activity (sdk-response "com.anthropic.models.organization.analytics.AnalyticsPluginActivity"
+                                      {"organization_plugin_id" "plg_1" "qualified_plugin_name" "acme/weather"})
+        beta-activity (sdk-response "com.anthropic.models.beta.organization.analytics.BetaAnalyticsPluginActivity"
+                                    {"organization_plugin_id" "plg_2" "qualified_plugin_name" "acme/rain"})]
+    (is (= {:type :iam-user-actor :arn "arn:aws:iam::1:user/ada" :iam-user-id "AIDA"}
+           (:created-by (@response-map agent))))
+    (is (= {:type :root-user-actor :arn "arn:aws:iam::1:root"}
+           (:created-by (@response-map store))))
+    (is (= {:type :iam-user-actor :arn "arn:aws:iam::1:user/ada" :iam-user-id "AIDA"}
+           (:created-by (@response-map version))))
+    (is (= {:type :root-user-actor :arn "arn:aws:iam::1:root"}
+           (:redacted-by (@response-map version))))
+    (is (= {:type :iam-user-actor :arn "arn:aws:iam::1:user/ada" :iam-user-id "AIDA"}
+           (:sent-by (@response-map event))))
+    (is (= {:organization-plugin-id "plg_1" :qualified-plugin-name "acme/weather"}
+           (@response-map stable-activity)))
+    (is (= {:organization-plugin-id "plg_2" :qualified-plugin-name "acme/rain"}
+           (@response-map beta-activity)))))
+
 (deftest wrappers-build-sdk-params-with-path-and-request-values
   (let [agent {:name "helper" :model :claude-sonnet-4-5 :execution-identity {:type :aws-role :role-arn "arn:aws:iam::1:role/helper"}}
         session {:agent "agent_1" :environment-id "env_1"}

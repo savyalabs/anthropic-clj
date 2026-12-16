@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.4.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.5.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.4.0"]
+[net.clojars.savya/anthropic-clj "1.5.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.22.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.22.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.23.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.23.0) - see `CHANGELOG.md` for the bump history.
 
 ## Versioning
 
@@ -654,8 +654,11 @@ keyword enums.
   `get-compliance-review-item`, and `list-compliance-review-notices`
 - External storage: `create-`/`get-`/`update-`/`list-`/`delete-`/`activate-external-storage`
 - Google managed data controls: project and user-profile `get-`/`update-` wrappers
-- Telemetry destinations: `create-`/`get-`/`list-`/`update-`/`delete-telemetry-destination(s)`,
+- Beta telemetry destinations: `create-`/`get-`/`list-`/`update-`/`delete-telemetry-destination(s)`,
   `test-telemetry-destination`, and `add-`/`list-`/`remove-telemetry-destination-workspace(s)`
+- Stable telemetry destinations: `create-`/`get-`/`list-`/`update-`/`delete-stable-telemetry-destination(s)`,
+  `test-stable-telemetry-destination`, and
+  `add-`/`list-`/`remove-stable-telemetry-destination-workspace(s)`
 - Webhook endpoints: `create-`/`get-`/`list-`/`update-`/`delete-webhook-endpoint(s)` and
   `regenerate-webhook-signing-secret`
 
