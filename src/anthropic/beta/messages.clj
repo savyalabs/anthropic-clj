@@ -103,6 +103,9 @@
                                                BetaMcpToolDefaultConfig
                                                BetaMcpToolListingBlockParam
                                                BetaMcpToolParam BetaMcpToolParam$InputSchema
+                                               BetaMcpToolResultContentParam
+                                               BetaMcpToolResultImageBlockParam
+                                               BetaRequestMcpToolResultBlockParam
                                                BetaBrowserToolset20260801
                                                BetaBrowserToolsetConfigs BetaBrowserToolsetConfigs$Builder
                                                BetaBrowserCloseTabConfig BetaBrowserDoubleClickConfig
@@ -305,6 +308,26 @@
     (when description (.description tool ^String description))
     (.build tool)))
 
+(defn- ->mcp-tool-result-content
+  [{:keys [type text source transformations] :as block}]
+  (case (keyword type)
+    :text (BetaMcpToolResultContentParam/ofText ^String text)
+    :image (let [{source-type :type media-type :media-type data :data} source]
+             (when-not (= :base64 (keyword source-type))
+               (throw (ex-info "MCP tool result images require a base64 source"
+                               {:anthropic/error :unsupported-content-source :type source-type})))
+             (let [image-source (-> (BetaBase64ImageSource/builder)
+                                    (.data ^String data)
+                                    (.mediaType (BetaBase64ImageSource$MediaType/of ^String media-type))
+                                    (.build))
+                   image (-> (BetaMcpToolResultImageBlockParam/builder)
+                             (.source image-source))]
+               (when transformations
+                 (.transformations image (->beta-image-transformations transformations)))
+               (BetaMcpToolResultContentParam/ofImage (.build image))))
+    (throw (ex-info "Unsupported MCP tool result content block"
+                    {:anthropic/error :unsupported-content-block :type (:type block)}))))
+
 (defn- remove-tool-change
   [^BetaRequestToolRemovalBlock$Builder b {:keys [reference mcp-tool-reference mcp-toolset-reference]}]
   (cond
@@ -346,6 +369,17 @@
       (doseq [tool (:tools blk)]
         (.addTool b (->mcp-tool-param tool)))
       (BetaContentBlockParam/ofMcpToolListing (.build b)))
+    :mcp-tool-result
+    (let [b (-> (BetaRequestMcpToolResultBlockParam/builder)
+                (.toolUseId ^String (:tool-use-id blk)))]
+      (when-let [content (:content blk)]
+        (if (string? content)
+          (.content b ^String content)
+          (.contentOfBetaMcpToolResultBlockParam
+           b ^java.util.List (mapv ->mcp-tool-result-content content))))
+      (when (contains? blk :is-error) (.isError b (boolean (:is-error blk))))
+      (when cache-control (.cacheControl b (->cache-control cache-control)))
+      (BetaContentBlockParam/ofMcpToolResult (.build b)))
     :thinking (BetaContentBlockParam/ofThinking
                (-> (BetaThinkingBlockParam/builder)
                    (.thinking ^String (:thinking blk))

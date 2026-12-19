@@ -247,6 +247,8 @@
                 add-federation-rule-workspace list-federation-rule-workspaces
                 remove-federation-rule-workspace
                 update-workspace-rate-limit update-beta-workspace-rate-limit
+                create-beta-workspace get-beta-workspace update-beta-workspace
+                list-beta-workspaces archive-beta-workspace
                 list-analytics-projects list-analytics-usage list-analytics-cost
                 get-project-tags update-project-tags list-project-tag-keys get-project-tag-key
                 list-project-tag-values create-project-tag-value

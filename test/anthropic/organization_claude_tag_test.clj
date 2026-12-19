@@ -158,10 +158,14 @@
 (deftest claude-tag-slack-channel-delete-round-trips
   (let [[result params]
         (support/exercise-path! :claude-tag [claude-tag] slack-channels
-                                (BetaClaudeTagDeletedSlackChannel/of "ctsc_1")
+                                (-> (BetaClaudeTagDeletedSlackChannel/builder)
+                                    (.id "ctsc_1")
+                                    (.slackChannelId "C123")
+                                    (.build))
                                 #(organization/delete-claude-tag-slack-channel % "ctsc_1"))]
     (is (= "ctsc_1" (present (.id params))))
-    (is (= "ctsc_1" (:id result)))))
+    (is (= {:id "ctsc_1" :slack-channel-id "C123"}
+           (select-keys result [:id :slack-channel-id])))))
 
 ;; ---- Slack workspaces -----------------------------------------------------
 
@@ -286,8 +290,12 @@
 (deftest claude-tag-bundle-target-delete-round-trips
   (let [[result params]
         (support/exercise-path! :claude-tag [claude-tag bundles] targets
-                                (BetaClaudeTagDeletedBundleTarget/of "ctbt_1")
+                                (-> (BetaClaudeTagDeletedBundleTarget/builder)
+                                    (.id "ctbt_1")
+                                    (.bundleTargetId "target_123")
+                                    (.build))
                                 #(organization/delete-claude-tag-bundle-target % "ctb_1" "ctbt_1"))]
     (is (= "ctb_1" (.bundleId params)))
     (is (= "ctbt_1" (present (.targetId params))))
-    (is (= "ctbt_1" (:id result)))))
+    (is (= {:id "ctbt_1" :bundle-target-id "target_123"}
+           (select-keys result [:id :bundle-target-id])))))

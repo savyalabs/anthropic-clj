@@ -2390,6 +2390,44 @@
 
 ;; ---- Beta workspace rate limits --------------------------------------------
 
+;; Beta workspaces retain their own request and response models because data
+;; privacy storage controls are not available on the stable workspace surface.
+(def ^:private beta-workspace-params "com.anthropic.models.beta.organization.workspaces.")
+
+(defn create-beta-workspace
+  "Create a beta workspace. Requires `:name`; accepts beta workspace fields
+  including `:inference-data-privacy` storage members such as `{:type :none}`."
+  [client changes]
+  (when-not (:name changes) (missing-key! :name))
+  (with-api-errors (admin-call client "workspaces" "create"
+                               (str beta-workspace-params "WorkspaceCreateParams") changes)))
+
+(defn get-beta-workspace
+  ([client workspace-id] (get-beta-workspace client workspace-id {}))
+  ([client workspace-id opts]
+   (when-not workspace-id (missing-key! :workspace-id))
+   (with-api-errors (admin-call client "workspaces" "retrieve"
+                                 (str beta-workspace-params "WorkspaceRetrieveParams")
+                                 (assoc opts :workspace-id workspace-id)))))
+
+(defn update-beta-workspace [client workspace-id changes]
+  (when-not workspace-id (missing-key! :workspace-id))
+  (with-api-errors (admin-call client "workspaces" "update"
+                               (str beta-workspace-params "WorkspaceUpdateParams")
+                               (assoc changes :workspace-id workspace-id))))
+
+(defn list-beta-workspaces
+  ([client] (list-beta-workspaces client {}))
+  ([client opts]
+   (with-api-errors (admin-list client "workspaces"
+                                 (str beta-workspace-params "WorkspaceListParams") opts))))
+
+(defn archive-beta-workspace [client workspace-id]
+  (when-not workspace-id (missing-key! :workspace-id))
+  (with-api-errors (admin-call client "workspaces" "archive"
+                               (str beta-workspace-params "WorkspaceArchiveParams")
+                               {:workspace-id workspace-id})))
+
 (defn update-beta-workspace-rate-limit
   "Update a workspace rate limit through the beta organization API. Takes the
   same `:limits` as `update-workspace-rate-limit`."

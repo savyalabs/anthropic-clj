@@ -2112,7 +2112,17 @@
                           {"type" "invalid_request_error"
                            "details" {"error_code" error-code}}))]
       (is (= (keyword (str/replace error-code "_" "-"))
-             (get-in (ex-data ex) [:error-details :error-code]))))))
+             (get-in (ex-data ex) [:error-details :error-code])))
+      (is (= 403 (:status (ex-data ex)))))))
+
+(deftest schema-compilation-rate-limit-error-details-in-ex-data
+  (let [ex (normalize
+            (service-ex com.anthropic.models.messages.SchemaCompilationRateLimitExceededException
+                        {"type" "rate_limit_error"
+                         "details" {"error_code" "schema_compilation_rate_limit_exceeded"}}))]
+    (is (= :schema-compilation-rate-limit-exceeded
+           (get-in (ex-data ex) [:error-details :error-code])))
+    (is (= 429 (:status (ex-data ex))))))
 
 (deftest sdk-3-19-error-detail-codes-remain-keyed-data
   (doseq [code ["inference_geo_required" "compliance_api_in_use"
