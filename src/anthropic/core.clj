@@ -1451,7 +1451,8 @@
     ;; than an enum, so the generic enum walker cannot convert it.
     (if (contains? #{"com.anthropic.models.beta.BetaMcpServerNameInvalidErrorDetails"
                     "com.anthropic.models.OrganizationMediaUrlsDisabledErrorDetails"
-                    "com.anthropic.models.beta.BetaOrganizationMcpServersDisabledErrorDetails"}
+                    "com.anthropic.models.beta.BetaOrganizationMcpServersDisabledErrorDetails"
+                    "com.anthropic.models.messages.SchemaCompilationRateLimitExceededErrorDetails"}
                    (.getName (class details)))
       (update result :error-code ->keyword)
       result)))

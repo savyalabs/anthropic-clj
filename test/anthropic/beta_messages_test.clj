@@ -12,6 +12,7 @@
                                                BetaRawMessageStreamEvent BetaStopReason BetaToolUnion
                                                ThreadCreateParams$UnsupportedRequestBehavior
                                                BetaMcpTool BetaMcpTool$InputSchema BetaMcpToolListingBlock
+                                               BetaMcpToolResultBlock
                                                MessageCountTokensParams$Tool)
            (com.anthropic.models.messages Tool ToolUnion)
            (com.anthropic.services.blocking.beta MessageService)
@@ -1001,6 +1002,32 @@
                (assoc-in [:tools 0 :input-schema :type] :object)
                (assoc-in [:tools 0 :input-schema :properties :city :type] :string))]
            (:content response)))))
+
+(deftest beta-mcp-tool-result-content-supports-text-and-images
+  (let [content {:type :mcp-tool-result
+                 :tool-use-id "toolu_1"
+                 :is-error false
+                 :content [{:type :text :text "forecast"}
+                           {:type :image
+                            :source {:type :base64
+                                     :media-type "image/png"
+                                     :data "aW1hZ2U="}}]}
+        params (->params {:messages [{:role :user :content [content]}]})
+        block (.asMcpToolResult ^com.anthropic.models.beta.messages.BetaContentBlockParam
+                                 (first (.asContentBlockParams
+                                         (.get (.content (first (.messages params)))))))
+        response-block (.readValue (JsonValue/access$getJSON_MAPPER$cp)
+                                   "{\"type\":\"mcp_tool_result\",\"tool_use_id\":\"toolu_1\",\"is_error\":false,\"content\":[{\"type\":\"text\",\"text\":\"forecast\",\"citations\":null},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"aW1hZ2U=\"}}]}"
+                                   BetaMcpToolResultBlock)
+        response (beta-message->map
+                  (-> (beta-test-message "msg_mcp_result")
+                      (.toBuilder)
+                      (.addContent response-block)
+                      (.build)))]
+    (let [items (.asBetaMcpToolResultBlockParam (.get (.content block)))]
+      (is (= "forecast" (.text (.asText (first items)))))
+      (is (.isImage (second items))))
+    (is (= content (first (:content response))))))
 
 (deftest beta-fallback-request-params
   (let [explicit (->params {:messages [{:role :user :content "hi"}]

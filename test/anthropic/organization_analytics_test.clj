@@ -133,6 +133,18 @@
     (is (= 44 (get-in result-map [:chat-cowork-unified-metrics :chat :message-count])))
     (is (= 55 (get-in result-map [:chat-cowork-unified-metrics :chat :thinking-message-count])))))
 
+(deftest analytics-connector-file-counts-convert-for-stable-and-beta-models
+  (doseq [class-name ["com.anthropic.models.organization.analytics.AnalyticsUserActivity"
+                      "com.anthropic.models.beta.organization.analytics.BetaAnalyticsUserActivity"]]
+    (let [activity (-> (support/sdk-model class-name)
+                       (.toBuilder)
+                       (.connectorFileDownloadCount 12)
+                       (.connectorFileUploadCount 7)
+                       (.build))
+          result (#'organization/obj->clj activity)]
+      (is (= 12 (:connector-file-download-count result)))
+      (is (= 7 (:connector-file-upload-count result))))))
+
 (deftest list-analytics-summaries-round-trips
   (let [[result params]
         (support/exercise-list!

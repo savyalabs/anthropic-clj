@@ -5,6 +5,20 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-18
+
+### Added
+
+- Support text and base64 image content in beta MCP tool-result blocks.
+- Add beta workspace wrappers, including inference data privacy storage controls.
+- Return connector file upload and download counts from organization analytics.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.25.0**.
+- Return Claude Tag delete response IDs added by the SDK.
+- Surface schema compilation rate-limit details as keyworded Clojure data.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
