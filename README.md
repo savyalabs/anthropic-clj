@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.7.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "1.7.1"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.7.0"]
+[net.clojars.savya/anthropic-clj "1.7.1"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
