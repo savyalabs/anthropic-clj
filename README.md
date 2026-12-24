@@ -32,13 +32,13 @@ jar. It does not assert parity.
 tools.deps (`deps.edn`):
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "1.7.1"}
+net.clojars.savya/anthropic-clj {:mvn/version "2.0.0"}
 ```
 
 Leiningen (`project.clj`):
 
 ```clojure
-[net.clojars.savya/anthropic-clj "1.7.1"]
+[net.clojars.savya/anthropic-clj "2.0.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
@@ -62,7 +62,7 @@ OpenTelemetry tracing is reachable through `:configure`, for example
 settings are reachable with the SDK's `(.withOptions client consumer)` on a
 built client. This library adds no OpenTelemetry dependency.
 
-Tracks [`com.anthropic/anthropic-java` 3.25.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.25.0) - see `CHANGELOG.md` for the bump history.
+Tracks [`com.anthropic/anthropic-java` 3.27.0](https://github.com/anthropics/anthropic-sdk-java/releases/tag/v3.27.0) - see `CHANGELOG.md` for the bump history.
 
 ## Versioning
 
@@ -620,9 +620,8 @@ keyword enums.
   `update-stable-plugin-marketplace`, `list-stable-plugin-marketplaces`,
   `validate-stable-plugin-marketplace-archive`, and
   `validate-stable-plugin-marketplace-repository`
-- API keys: `delete-api-key` for the stable service and `delete-beta-api-key`
-  for the beta service; `set-plugin-installation-setting` remains as a
-  deprecated beta compatibility alias for `update-plugin-installation-setting`
+- API keys: `set-plugin-installation-setting` remains as a deprecated beta
+  compatibility alias for `update-plugin-installation-setting`
 - RBAC: group create/retrieve/update/list/delete plus
   `add-`/`list-`/`remove-rbac-group-member(s)` and
   `list-rbac-role-permissions`
@@ -636,7 +635,10 @@ keyword enums.
 - Claude.ai project tags: `get-`/`update-project-tags`,
   `list-`/`get-project-tag-keys`, and
   `list-`/`create-project-tag-values`
-- Claude Tag: `list-claude-tag-bundles`, `get-claude-tag-bundle`,
+- Academy: `list-academy-enrollments` and `list-beta-academy-enrollments`
+- Claude Tag: `create-`/`list-`/`get-`/`update-claude-tag-bundle(s)`,
+  `create-`/`get-`/`list-`/`update-`/`delete-claude-tag-bundle-credential(s)`,
+  `create-`/`get-`/`list-`/`update-`/`delete-claude-tag-bundle-domain(s)`,
   `get-`/`update-claude-tag-bundle-repositories` and
   `get-`/`update-claude-tag-bundle-plugins`,
   `create-`/`get-`/`list-`/`delete-claude-tag-bundle-target(s)`,

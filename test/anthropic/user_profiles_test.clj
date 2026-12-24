@@ -84,7 +84,8 @@
                             page-service params [(profile)]))
                   "delete" (fn [_] (support/from-json
                                     "com.anthropic.models.userprofiles.DeletedUserProfile"
-                                    {"id" "uprof_1" "type" "user_profile_deleted"}))})
+                                    {"id" "uprof_1" "user_profile_id" "uprof_1"
+                                     "type" "user_profile_deleted"}))})
         client (support/stable-client {:user-profiles service})
         created (a/create-user-profile client {:name "Ada"
                                                :access-type :application
@@ -105,7 +106,7 @@
         delete-params (get @captured "delete")]
     (is (= expected-profile created fetched updated))
     (is (= [expected-profile] listed))
-    (is (= {:id "uprof_1" :type :user-profile-deleted} deleted))
+    (is (= {:id "uprof_1" :user-profile-id "uprof_1" :type :user-profile-deleted} deleted))
     (is (= "Ada" (present (.name create-params))))
     (is (= UserProfileAccessType/APPLICATION (present (.accessType create-params))))
     (is (= "research" (str (get (._additionalProperties (present (.metadata create-params))) "team"))))

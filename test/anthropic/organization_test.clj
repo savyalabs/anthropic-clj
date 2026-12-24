@@ -78,6 +78,26 @@
     (is (= ["up_1" "up_2"] (vec (.orElse (.userProfileIds params) nil))))
     (is (= ["up_1" "up_2"] (vec (.orElse (.userProfileIds beta) nil))))))
 
+(deftest academy-and-claude-tag-request-maps-reach-sdk-builders
+  (let [build-params (private-fn '->dynamic-params)
+        academy (build-params
+                 "com.anthropic.models.organization.academy.enrollments.EnrollmentListParams"
+                 {:limit 25 :page "next"})
+        beta-academy (build-params
+                      "com.anthropic.models.beta.organization.academy.enrollments.EnrollmentListParams"
+                      {:limit 25 :page "next" :betas ["academy-2026-01-01"]})
+        credential (build-params
+                    "com.anthropic.models.beta.organization.claudetag.bundles.credentials.CredentialCreateParams"
+                    {:bundle-id "bundle_1" :display-name "Example" :allowed-hosts ["api.example.com"]
+                     :auth {:type :basic :username "user" :password "pass"}})]
+    (is (= 25 (.orElse (.limit academy) nil)))
+    (is (= "next" (.orElse (.page academy) nil)))
+    (is (= 25 (.orElse (.limit beta-academy) nil)))
+    (is (= ["academy-2026-01-01"]
+           (mapv #(.asString %) (.orElse (.betas beta-academy) nil))))
+    (is (= "bundle_1" (.orElse (.bundleId credential) nil)))
+    (is (= "user" (.username (.asBasic (.auth credential)))))))
+
 (deftest workspace-rate-limit-list-params-support-inherited-rates
   (let [build-params (private-fn '->workspace-rate-limit-list-params)]
     (is (some? build-params))
@@ -223,7 +243,7 @@
   (testing "one idiomatic fn per Organization operation is present"
     (doseq [s '[get-organization
                 get-org-user update-org-user list-org-users remove-org-user sign-out-org-user
-                get-api-key update-api-key list-api-keys delete-api-key delete-beta-api-key
+                get-api-key update-api-key list-api-keys
                 create-external-key get-external-key update-external-key
                 list-external-keys delete-external-key validate-external-key
                 create-invite get-invite list-invites delete-invite
@@ -265,7 +285,14 @@
                 list-stable-plugin-marketplaces validate-stable-plugin-marketplace-archive
                 validate-stable-plugin-marketplace-repository
                 update-plugin-installation-setting
-                list-claude-tag-bundles get-claude-tag-bundle update-claude-tag-bundle
+                list-academy-enrollments list-beta-academy-enrollments
+                list-claude-tag-bundles create-claude-tag-bundle get-claude-tag-bundle update-claude-tag-bundle
+                create-claude-tag-bundle-credential get-claude-tag-bundle-credential
+                update-claude-tag-bundle-credential list-claude-tag-bundle-credentials
+                delete-claude-tag-bundle-credential
+                create-claude-tag-bundle-domain get-claude-tag-bundle-domain
+                update-claude-tag-bundle-domain list-claude-tag-bundle-domains
+                delete-claude-tag-bundle-domain
                 create-claude-tag-bundle-target get-claude-tag-bundle-target
                 list-claude-tag-bundle-targets delete-claude-tag-bundle-target
                 create-claude-tag-slack-channel get-claude-tag-slack-channel

@@ -71,7 +71,10 @@
                                                BetaThinkingConfigBetweenTools
                                                BetaThinkingConfigDisabled
                                                BetaThinkingConfigEnabled
+                                               BetaThinkingConfigEnabled$Display
                                                BetaThinkingConfigParam
+                                               BetaThinkingConfigAdaptive$Display
+                                               BetaResumptionParam BetaResumptionEnabled BetaResumptionDisabled
                                                BetaSkillParams
                                                BetaSkillParams$Type
                                                BetaTool BetaTool$Builder BetaTool$AllowedCaller BetaTool$InputSchema
@@ -453,16 +456,30 @@
         (.prefixMismatchBehavior b value)))
     (.build b)))
 
-(defn- ->thinking-enabled ^BetaThinkingConfigEnabled [{:keys [budget-tokens block-binding]}]
+(defn- ->thinking-enabled ^BetaThinkingConfigEnabled [{:keys [budget-tokens block-binding display title]}]
   (cond-> (BetaThinkingConfigEnabled/builder)
     true (.budgetTokens (long budget-tokens))
     block-binding (.blockBinding (->thinking-block-binding block-binding))
+    (or display title) (.display (BetaThinkingConfigEnabled$Display/of
+                                  (-> (or display (when title :titles)) name str/upper-case)))
     true (.build)))
 
-(defn- ->thinking-adaptive ^BetaThinkingConfigAdaptive [{:keys [block-binding]}]
+(defn- ->thinking-adaptive ^BetaThinkingConfigAdaptive [{:keys [block-binding display title]}]
   (cond-> (BetaThinkingConfigAdaptive/builder)
     block-binding (.blockBinding (->thinking-block-binding block-binding))
+    (or display title) (.display (BetaThinkingConfigAdaptive$Display/of
+                                  (-> (or display (when title :titles)) name str/upper-case)))
     true (.build)))
+
+(defn- ->resumption ^BetaResumptionParam [{:keys [type token]}]
+  (case (keyword type)
+    :enabled (BetaResumptionParam/ofEnabled
+              (cond-> (BetaResumptionEnabled/builder)
+                token (.token ^String token)
+                true (.build)))
+    :disabled (BetaResumptionParam/ofDisabled (.build (BetaResumptionDisabled/builder)))
+    (throw (ex-info "Unsupported resumption type"
+                    {:anthropic/error :unsupported-resumption-type :type type}))))
 
 (defn- ->thinking ^BetaThinkingConfigParam [{:keys [type] :as thinking}]
   (case (keyword type)
@@ -1299,6 +1316,7 @@
            task-budget
            compaction context-management diagnostics speed
            user-profile-id billing-policy cache-control betas mcp-servers fallbacks fallback-credit-token thread
+           resumption server-timeout-minutes
            extra-headers extra-query extra-body]
     :or {model "claude-opus-4-8" max-tokens 1024}}]
   (let [^String model-name (if (keyword? model) (name model) model)
@@ -1327,6 +1345,8 @@
     (when compaction (.compaction b (->compaction compaction)))
     (when context-management (.contextManagement b (->context-management context-management)))
     (when diagnostics (.diagnostics b (->diagnostics diagnostics)))
+    (when resumption (.resumption b (->resumption resumption)))
+    (when server-timeout-minutes (.serverTimeoutMinutes b (long server-timeout-minutes)))
     (when speed
       (.speed b (case (keyword speed)
                   :standard MessageCreateParams$Speed/STANDARD
@@ -1361,6 +1381,7 @@
 (defn- ->count-params ^MessageCountTokensParams
   [{:keys [model system messages tools thinking tool-choice betas cache-control compaction context-management
            mcp-servers response-format output-type effort task-budget output-format speed user-profile-id billing-policy
+           resumption
            extra-headers extra-query extra-body]
     :or {model "claude-opus-4-8"}}]
   (let [^String model-name (if (keyword? model) (name model) model)
@@ -1382,6 +1403,7 @@
     (when output-format (.outputFormat b (->json-output-format output-format)))
     (when compaction (.compaction b (->compaction compaction)))
     (when context-management (.contextManagement b (->context-management context-management)))
+    (when resumption (.resumption b (->resumption resumption)))
     (when speed
       (.speed b (case (keyword speed)
                   :standard MessageCountTokensParams$Speed/STANDARD
@@ -1689,6 +1711,8 @@
              [(.mcpServers p) #(.mcpServers b ^java.util.List %)]
              [(.metadata p) #(.metadata b ^BetaMetadata %)]
              [(.outputConfig p) #(.outputConfig b ^BetaOutputConfig %)]
+             [(.resumption p) #(.resumption b ^BetaResumptionParam %)]
+             [(.serverTimeoutMinutes p) #(.serverTimeoutMinutes b (long %))]
              [(.stopSequences p) #(.stopSequences b ^java.util.List %)]
              [(.thinking p) #(.thinking b ^BetaThinkingConfigParam %)]
              [(.toolChoice p) #(.toolChoice b ^BetaToolChoice %)]
@@ -1797,7 +1821,7 @@
 (defn- beta-stream-event->map [^BetaRawMessageStreamEvent event]
   (let [m (json->clj (or (some-> (._json event) (.orElse nil))
                          (JsonValue/from event)))]
-    (keywordize-message-enums (cond-> m (string? (:type m)) (update :type ->keyword)))))
+    (keywordize-message-enums (keywordize-types m))))
 
 (defn- consume-beta-stream ^String [^StreamResponse sr on-event]
   (with-open [^StreamResponse stream sr]
@@ -1861,6 +1885,8 @@
     (.metadata b (._metadata p))
     (.outputConfig b (._outputConfig p))
     (.outputFormat b (._outputFormat p))
+    (.resumption b (._resumption p))
+    (.serverTimeoutMinutes b (._serverTimeoutMinutes p))
     (.serviceTier b (._serviceTier p))
     (.speed b (._speed p))
     (.stopSequences b (._stopSequences p))
@@ -1936,10 +1962,10 @@
   "Change request fields used by later sends: `:model`, `:max-tokens`,
   `:system`, `:stop-sequences`, `:thinking`, `:tool-choice`, `:tools`,
   `:metadata`, `:inference-geo`, `:user-profile-id`, `:billing-policy`,
-  `:cache-control`, and `:betas`."
+  `:cache-control`, `:resumption`, `:server-timeout-minutes`, and `:betas`."
   [^BetaMessageThread thread {:keys [model max-tokens system stop-sequences thinking tool-choice
                                      tools metadata inference-geo user-profile-id cache-control
-                                     billing-policy betas]}]
+                                     billing-policy resumption server-timeout-minutes betas]}]
   (with-api-errors
     (.update thread
              (reify java.util.function.Consumer
@@ -1962,6 +1988,8 @@
                    (when user-profile-id (.userProfileId b ^String user-profile-id))
                    (when billing-policy (.billingPolicy b (->billing-policy billing-policy)))
                    (when cache-control (.cacheControl b (->cache-control cache-control)))
+                   (when resumption (.resumption b (->resumption resumption)))
+                   (when server-timeout-minutes (.serverTimeoutMinutes b (long server-timeout-minutes)))
                    (doseq [beta betas]
                      (let [^String beta-name (if (keyword? beta) (name beta) beta)]
                        (.addBeta b beta-name)))))))

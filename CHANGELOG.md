@@ -5,6 +5,25 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
+### Removed
+
+- Remove stable and beta API-key deletion functions because Anthropic removed
+  the endpoint. Delete API keys in the Console.
+
+### Added
+
+- Add Academy enrollment listings and beta Claude Tag bundle, credential, and
+  domain operations.
+- Support beta message resumption, server timeout, thinking display titles,
+  stop-details unions, and incomplete content blocks.
+
+### Changed
+
+- Track `anthropic-java` and the Bedrock/Vertex artifacts at **3.27.0**.
+- Return resource-named identifiers alongside deprecated `:id` delete fields.
+
 ## [1.7.1] - 2026-12-21
 
 ### Changed
