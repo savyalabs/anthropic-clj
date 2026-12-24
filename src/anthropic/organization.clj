@@ -200,7 +200,7 @@
                           (= wanted (->keyword (str (dynamic-call e "asString")))))
                   e))
               known)
-        (dynamic-static-call target "of" (->wire value)))))
+        (dynamic-static-call target "of" (if (keyword? value) (->wire value) value)))))
 
 (defn- ->sdk-json-data
   "Clojure request data -> the SDK's JSON shape. Keyword keys and values become
@@ -485,22 +485,6 @@
                                           (.list (.build b)))))))))
 
 (declare admin-call stable-admin-call)
-
-(defn delete-api-key
-  "Delete a stable organization API key by id."
-  [client api-key-id]
-  (with-api-errors
-    (stable-admin-call client "apiKeys" "delete"
-                       "com.anthropic.models.organization.apikeys.ApiKeyDeleteParams"
-                       {:api-key-id api-key-id})))
-
-(defn delete-beta-api-key
-  "Delete a beta organization API key by id."
-  [client api-key-id]
-  (with-api-errors
-    (admin-call client "apiKeys" "delete"
-                "com.anthropic.models.beta.organization.apikeys.ApiKeyDeleteParams"
-                {:api-key-id api-key-id})))
 
 ;; ---- External keys --------------------------------------------------------
 
@@ -2061,6 +2045,29 @@
   (with-api-errors (stable-admin-call client "pluginMarketplaces" "validateRepository"
                                       (str stable-plugin-marketplace-params "PluginMarketplaceValidateRepositoryParams")
                                       (assoc (or opts {}) :repository-url repository-url))))
+
+;; ---- Academy ---------------------------------------------------------------
+
+(defn list-academy-enrollments
+  "List Academy enrollments. Options are passed through to the stable SDK list
+  parameters, including `:limit`, pagination, and status filters."
+  ([client] (list-academy-enrollments client {}))
+  ([client opts]
+   (with-api-errors
+     (stable-admin-list client ["academy" "enrollments"]
+                        "com.anthropic.models.organization.academy.enrollments.EnrollmentListParams"
+                        opts))))
+
+(defn list-beta-academy-enrollments
+  "List beta Academy enrollments. Options are passed through to the beta SDK
+  list parameters, including `:limit`, pagination, and status filters."
+  ([client] (list-beta-academy-enrollments client {}))
+  ([client opts]
+   (with-api-errors
+     (admin-list client ["academy" "enrollments"]
+                 "com.anthropic.models.beta.organization.academy.enrollments.EnrollmentListParams"
+                 opts))))
+
 ;; ---- Claude Tag ------------------------------------------------------------
 ;; Settings maps (`:enabled`, `:model`, `:instructions`, `:environment-id`,
 ;; `:guest-policy {:type :allow|:restrict|:channel-only}`,
@@ -2073,6 +2080,12 @@
   "List Claude Tag bundles. Options: `:limit`, `:page`, `:betas`."
   ([client] (list-claude-tag-bundles client {}))
   ([client opts] (with-api-errors (admin-list client ["claudeTag" "bundles"] (str claude-tag-params "bundles.BundleListParams") opts))))
+(defn create-claude-tag-bundle
+  "Create a Claude Tag bundle from a map accepted by the SDK."
+  [client req]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles"] "create"
+                (str claude-tag-params "bundles.BundleCreateParams") req)))
 (defn get-claude-tag-bundle
   "Retrieve one Claude Tag bundle by id."
   [client bundle-id]
@@ -2085,6 +2098,65 @@
     (admin-call client ["claudeTag" "bundles"] "update"
                 (str claude-tag-params "bundles.BundleUpdateParams")
                 (assoc changes :bundle-id bundle-id))))
+
+(defn create-claude-tag-bundle-credential
+  "Create a Claude Tag bundle credential. `:auth` is a type-discriminated map
+  accepted by the generated SDK, for example `{:type :basic :username ...}`."
+  [client bundle-id req]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "credentials"] "create"
+                (str claude-tag-params "bundles.credentials.CredentialCreateParams")
+                (assoc req :bundle-id bundle-id))))
+(defn get-claude-tag-bundle-credential [client bundle-id credential-id]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "credentials"] "retrieve"
+                (str claude-tag-params "bundles.credentials.CredentialRetrieveParams")
+                {:bundle-id bundle-id :credential-id credential-id})))
+(defn update-claude-tag-bundle-credential [client bundle-id credential-id changes]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "credentials"] "update"
+                (str claude-tag-params "bundles.credentials.CredentialUpdateParams")
+                (assoc changes :bundle-id bundle-id :credential-id credential-id))))
+(defn list-claude-tag-bundle-credentials
+  ([client bundle-id] (list-claude-tag-bundle-credentials client bundle-id {}))
+  ([client bundle-id opts]
+   (with-api-errors
+     (admin-list client ["claudeTag" "bundles" "credentials"]
+                 (str claude-tag-params "bundles.credentials.CredentialListParams")
+                 (assoc opts :bundle-id bundle-id)))))
+(defn delete-claude-tag-bundle-credential [client bundle-id credential-id]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "credentials"] "delete"
+                (str claude-tag-params "bundles.credentials.CredentialDeleteParams")
+                {:bundle-id bundle-id :credential-id credential-id})))
+
+(defn create-claude-tag-bundle-domain [client bundle-id req]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "domains"] "create"
+                (str claude-tag-params "bundles.domains.DomainCreateParams")
+                (assoc req :bundle-id bundle-id))))
+(defn get-claude-tag-bundle-domain [client bundle-id domain-id]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "domains"] "retrieve"
+                (str claude-tag-params "bundles.domains.DomainRetrieveParams")
+                {:bundle-id bundle-id :domain-id domain-id})))
+(defn update-claude-tag-bundle-domain [client bundle-id domain-id changes]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "domains"] "update"
+                (str claude-tag-params "bundles.domains.DomainUpdateParams")
+                (assoc changes :bundle-id bundle-id :domain-id domain-id))))
+(defn list-claude-tag-bundle-domains
+  ([client bundle-id] (list-claude-tag-bundle-domains client bundle-id {}))
+  ([client bundle-id opts]
+   (with-api-errors
+     (admin-list client ["claudeTag" "bundles" "domains"]
+                 (str claude-tag-params "bundles.domains.DomainListParams")
+                 (assoc opts :bundle-id bundle-id)))))
+(defn delete-claude-tag-bundle-domain [client bundle-id domain-id]
+  (with-api-errors
+    (admin-call client ["claudeTag" "bundles" "domains"] "delete"
+                (str claude-tag-params "bundles.domains.DomainDeleteParams")
+                {:bundle-id bundle-id :domain-id domain-id})))
 
 (defn get-claude-tag-bundle-repositories
   "Retrieve the repository allowlist for a Claude Tag bundle. Options include `:betas`."

@@ -175,7 +175,9 @@
 
 (def models
   "Keyword aliases for the SDK's named models. Any raw model-id string is still accepted."
-  {:claude-fable-5-2 "claude-fable-5-2"
+  {:claude-opus-5-6 "claude-opus-5-6"
+   :claude-sonnet-5-6 "claude-sonnet-5-6"
+   :claude-fable-5-2 "claude-fable-5-2"
    :claude-mythos-5-2 "claude-mythos-5-2"
    :claude-opus-5-5 "claude-opus-5-5"
    :claude-fable-5-1 "claude-fable-5-1"
@@ -1452,7 +1454,25 @@
     (if (contains? #{"com.anthropic.models.beta.BetaMcpServerNameInvalidErrorDetails"
                     "com.anthropic.models.OrganizationMediaUrlsDisabledErrorDetails"
                     "com.anthropic.models.beta.BetaOrganizationMcpServersDisabledErrorDetails"
-                    "com.anthropic.models.messages.SchemaCompilationRateLimitExceededErrorDetails"}
+                    "com.anthropic.models.messages.SchemaCompilationRateLimitExceededErrorDetails"
+                    "com.anthropic.models.CmekNotApprovedErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialAlreadyExistsErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialAuthRequiredErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialHostInUseErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialHostNotAllowedErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialHostRestrictedErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialLimitExceededErrorDetails"
+                    "com.anthropic.models.beta.BetaCredentialReadOnlyErrorDetails"
+                    "com.anthropic.models.beta.messages.BetaResumptionRequestChangedErrorDetails"
+                    "com.anthropic.models.beta.messages.BetaResumptionTokenCheckUnavailableErrorDetails"
+                    "com.anthropic.models.beta.messages.BetaResumptionTokenInvalidErrorDetails"
+                    "com.anthropic.models.beta.messages.BetaResumptionTokenRequiredErrorDetails"
+                    "com.anthropic.models.beta.messages.BetaResumptionTokenUnusableErrorDetails"
+                    "com.anthropic.models.beta.organization.claudetag.BetaBundleLimitExceededErrorDetails"
+                    "com.anthropic.models.beta.organization.claudetag.BetaClaudeTagCredentialsNotEnabledErrorDetails"
+                    "com.anthropic.models.beta.organization.claudetag.BetaDomainAlreadyExistsErrorDetails"
+                    "com.anthropic.models.beta.organization.claudetag.BetaDomainLimitExceededErrorDetails"
+                    "com.anthropic.models.beta.organization.claudetag.BetaDomainReadOnlyErrorDetails"}
                    (.getName (class details)))
       (update result :error-code ->keyword)
       result)))
@@ -2631,6 +2651,7 @@
 
 (defn- deleted-user-profile->map [^DeletedUserProfile r]
   {:id (.id r)
+   :user-profile-id (.userProfileId r)
    :type (->keyword (.convert (._type r) String))})
 
 (defn- user-profile-action-url->map [^UserProfileActionUrl r]

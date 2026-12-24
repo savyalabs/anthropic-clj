@@ -3112,6 +3112,7 @@
               (.build))
         d (-> (BetaManagedAgentsDeletedVault/builder)
               (.id "vault_1")
+              (.vaultId "vault_1")
               (.type (JsonValue/from "vault_deleted"))
               (.build))
         m (vault->map r)
@@ -3122,7 +3123,18 @@
     (is (= {:team "platform"} (:metadata m)))
     (is (= :vault (:type m)))
     (is (= "platform" (.convert ^JsonValue (get (._additionalProperties (opt (.metadata u))) "team") String)))
-    (is (= {:id "vault_1" :deleted true :type :vault_deleted} (vault-delete->map d)))))
+    (is (= {:id "vault_1" :vault-id "vault_1" :deleted true :type :vault_deleted}
+           (vault-delete->map d)))))
+
+(deftest vault-delete-response-preserves-both-identifiers
+  (let [response (-> (BetaManagedAgentsDeletedVault/builder)
+                     (.id "vault_1")
+                     (.vaultId "vault_1")
+                     (.type (JsonValue/from "vault_deleted"))
+                     (.build))]
+    (is (= {:id "vault_1" :vault-id "vault_1"
+            :deleted true :type :vault_deleted}
+           (vault-delete->map response)))))
 
 (deftest user-profile-response-mapping
   (let [ts (java.time.OffsetDateTime/parse "2026-07-04T00:00:00Z")

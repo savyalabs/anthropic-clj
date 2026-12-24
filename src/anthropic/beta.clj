@@ -3196,7 +3196,7 @@
   [^AnthropicClient client ^String session-id ^String resource-id changes]
   (with-api-errors (session-resource->map (-> (.beta client) (.sessions) (.resources) (.update (->session-resource-update-params session-id resource-id changes))))))
 (defn delete-session-resource [^AnthropicClient client ^String session-id ^String resource-id]
-  (with-api-errors (let [^com.anthropic.models.beta.sessions.resources.BetaManagedAgentsDeleteSessionResource r (-> (.beta client) (.sessions) (.resources) (.delete (->session-resource-delete-params session-id resource-id)))] {:id (.id r) :deleted true})))
+  (with-api-errors (let [^com.anthropic.models.beta.sessions.resources.BetaManagedAgentsDeleteSessionResource r (-> (.beta client) (.sessions) (.resources) (.delete (->session-resource-delete-params session-id resource-id)))] {:id (.id r) :session-resource-id (.sessionResourceId r) :deleted true})))
 
 ;; ---- Deployments -----------------------------------------------------------
 
@@ -3958,7 +3958,7 @@
     (unopt (.archivedAt r)) (assoc :archived-at (str (unopt (.archivedAt r))))))
 
 (defn- vault-delete->map [^BetaManagedAgentsDeletedVault r]
-  {:id (.id r) :deleted true :type (keyword (.convert (._type r) String))})
+  {:id (.id r) :vault-id (.vaultId r) :deleted true :type (keyword (.convert (._type r) String))})
 
 (defn create-vault
   "Create a vault: `:display-name` (required), `:metadata`, and `:betas`. Credentials are
@@ -4264,7 +4264,7 @@
        (mapv credential->map (.autoPager p))))))
 (defn update-vault-credential [^AnthropicClient client ^String vault-id ^String credential-id changes] (with-api-errors (credential->map (-> (.beta client) (.vaults) (.credentials) (.update (->credential-update-params vault-id credential-id changes))))))
 (defn archive-vault-credential [^AnthropicClient client ^String vault-id ^String credential-id] (with-api-errors (credential->map (-> (.beta client) (.vaults) (.credentials) (.archive (->credential-archive-params vault-id credential-id))))))
-(defn delete-vault-credential [^AnthropicClient client ^String vault-id ^String credential-id] (with-api-errors (let [r (-> (.beta client) (.vaults) (.credentials) (.delete (->credential-delete-params vault-id credential-id)))] {:id (.id r) :deleted true :type (json-type->keyword r)})))
+(defn delete-vault-credential [^AnthropicClient client ^String vault-id ^String credential-id] (with-api-errors (let [r (-> (.beta client) (.vaults) (.credentials) (.delete (->credential-delete-params vault-id credential-id)))] {:id (.id r) :vault-credential-id (.vaultCredentialId r) :deleted true :type (json-type->keyword r)})))
 (defn mcp-oauth-validate-vault-credential [^AnthropicClient client ^String vault-id ^String credential-id]
   (with-api-errors (credential-validation->map (-> (.beta client) (.vaults) (.credentials)
                                                      (.mcpOAuthValidate (->credential-mcp-oauth-validate-params vault-id credential-id))))))

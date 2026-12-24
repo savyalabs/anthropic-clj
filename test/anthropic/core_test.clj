@@ -2115,6 +2115,21 @@
              (get-in (ex-data ex) [:error-details :error-code])))
       (is (= 403 (:status (ex-data ex)))))))
 
+(deftest sdk-3-27-typed-error-details-remain-keywords
+  (doseq [[exception-class error-code]
+          [[com.anthropic.models.CmekNotApprovedException
+            "cmek_not_approved"]
+           [com.anthropic.models.beta.BetaCredentialAlreadyExistsException
+            "credential_already_exists"]
+           [com.anthropic.models.beta.messages.BetaResumptionTokenInvalidException
+            "resumption_token_invalid"]]]
+    (let [ex (normalize
+              (service-ex exception-class
+                          {"type" "invalid_request_error"
+                           "details" {"error_code" error-code}}))]
+      (is (= (keyword (str/replace error-code "_" "-"))
+             (get-in (ex-data ex) [:error-details :error-code]))))))
+
 (deftest schema-compilation-rate-limit-error-details-in-ex-data
   (let [ex (normalize
             (service-ex com.anthropic.models.messages.SchemaCompilationRateLimitExceededException

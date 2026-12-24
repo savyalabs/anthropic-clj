@@ -577,7 +577,7 @@
     (is (map? retrieved)) (is (map? updated)) (is (vector? listed))
     (is (map? archive-report)) (is (map? repository-report))))
 
-(deftest plugin-version-download-and-api-key-deletes-round-trip
+(deftest plugin-version-download-round-trips
   (let [response (support/proxy-service
                   (Class/forName "com.anthropic.core.http.HttpResponse")
                   (fn [method _]
@@ -591,24 +591,8 @@
          "com.anthropic.services.blocking.organization.plugins.VersionService"
          response
          #(organization/download-stable-plugin-version % "plg_weather" "plgv_2"
-                                                     {:organization-id "org_1"}))
-        [stable-deleted stable-params]
-        (exercise-stable-single-with!
-         ["com.anthropic.services.blocking.OrganizationService"]
-         "com.anthropic.services.blocking.organization.ApiKeyService"
-         (stable-model "com.anthropic.models.organization.apikeys.DeletedApiKey")
-         #(organization/delete-api-key % "ak_stable"))
-        [beta-deleted beta-params]
-        (exercise-single-with!
-         :api-keys
-         "com.anthropic.services.blocking.beta.organization.ApiKeyService"
-         (stable-model "com.anthropic.models.beta.organization.apikeys.BetaDeletedApiKey")
-         #(organization/delete-beta-api-key % "ak_beta"))]
+                                                     {:organization-id "org_1"}))]
     (is (= "plugin zip" (String. bytes StandardCharsets/UTF_8)))
     (is (= "plg_weather" (.pluginId download-params)))
     (is (= "plgv_2" (.orElse (.version download-params) nil)))
-    (is (= "org_1" (.orElse (.organizationId download-params) nil)))
-    (is (= "ak_stable" (.orElse (.apiKeyId stable-params) nil)))
-    (is (= "ak_beta" (.orElse (.apiKeyId beta-params) nil)))
-    (is (map? stable-deleted))
-    (is (map? beta-deleted))))
+    (is (= "org_1" (.orElse (.organizationId download-params) nil)))))

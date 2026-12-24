@@ -1,6 +1,7 @@
 (ns anthropic.beta-messages-test
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.string :as str]
+            [clojure.walk :as walk]
             [anthropic.beta.messages :as messages]
             [anthropic.core])
   (:import (com.anthropic.core ClientOptions JsonValue RequestOptions)
@@ -27,6 +28,7 @@
 (def ->count-params #'messages/->count-params)
 (def ->thread-create-params #'messages/->thread-create-params)
 (def beta-message->map #'messages/beta-message->map)
+(def beta-stream-event->map #'messages/beta-stream-event->map)
 (def beta-message-param->map #'messages/beta-message-param->map)
 
 (deftest beta-thinking-block-binding
@@ -49,6 +51,18 @@
   (let [thinking (.get (.thinking (->params {:messages [{:role :user :content "hi"}]
                                               :thinking {:type :between-tools}})))]
     (is (.isBetweenTools thinking))))
+
+(deftest beta-resumption-timeout-and-thinking-title-reach-sdk-builders
+  (let [request {:messages [{:role :user :content "hi"}]
+                 :resumption {:type :enabled :token "resume_1"}
+                 :server-timeout-minutes 10
+                 :thinking {:type :enabled :budget-tokens 1024 :display :titles}}
+        ^MessageCreateParams create (->params request)
+        ^MessageCountTokensParams count (->count-params request)]
+    (is (= "resume_1" (some-> create .resumption .get .asEnabled .token (.orElse nil))))
+    (is (= 10 (some-> create .serverTimeoutMinutes (.orElse nil))))
+    (is (= "TITLES" (some-> create .thinking .get .asEnabled .display .get .asString)))
+    (is (= "resume_1" (some-> count .resumption .get .asEnabled .token (.orElse nil))))))
 
 (deftest beta-message-param-new-fields
   (let [p (-> (com.anthropic.models.beta.messages.BetaSystemMessageParam/builder)
@@ -177,6 +191,69 @@
                   (.speed (java.util.Optional/empty))
                   (.inputTokens 0) (.outputTokens 0) (.build)))
       (.build)))
+
+(defn- deserialize-beta-message [json]
+  (.convertValue (com.anthropic.core.ObjectMappers/jsonMapper)
+                 (walk/stringify-keys json) BetaMessage))
+
+(defn- deserialize-beta-stream-event [json]
+  (.convertValue (com.anthropic.core.ObjectMappers/jsonMapper)
+                 (walk/stringify-keys json) BetaRawMessageStreamEvent))
+
+(deftest beta-message-stop-details-unions-are-normalized
+  (doseq [[details expected]
+          [[{:type "refusal" :category "safety"}
+            {:type :refusal :category "safety"}]
+           [{:type "schema_enforcement_failed"}
+            {:type :schema-enforcement-failed}]
+           [{:type "max_tokens"}
+            {:type :max-tokens}]
+           [{:type "server_timeout"}
+            {:type :server-timeout}]]]
+    (let [message (deserialize-beta-message
+                   {:id "msg_stop_details"
+                    :type "message"
+                    :role "assistant"
+                    :model "claude-sonnet-4-6"
+                    :content []
+                    :stop_reason "max_tokens"
+                    :stop_details details
+                    :usage {:input_tokens 1 :output_tokens 2}})]
+      (is (= expected (:stop-details (beta-message->map message)))))))
+
+(deftest beta-message-delta-stop-details-unions-are-normalized
+  (doseq [[details expected]
+          [[{:type "refusal" :category "safety"}
+            {:type :refusal :category "safety"}]
+           [{:type "schema_enforcement_failed"}
+            {:type :schema-enforcement-failed}]
+           [{:type "max_tokens"}
+            {:type :max-tokens}]
+           [{:type "server_timeout"}
+            {:type :server-timeout}]]]
+    (let [event (deserialize-beta-stream-event
+                 {:type "message_delta"
+                  :delta {:stop_reason "max_tokens" :stop_details details}
+                  :usage {:output_tokens 2}})]
+      (is (= expected
+             (get-in (beta-stream-event->map event) [:delta :stop-details]))))))
+
+(deftest beta-message-incomplete-content-is-keyworded
+  (let [message (deserialize-beta-message
+                 {:id "msg_incomplete"
+                  :type "message"
+                  :role "assistant"
+                  :model "claude-sonnet-4-6"
+                  :content []
+                  :stop_reason "max_tokens"
+                  :usage {:input_tokens 1 :output_tokens 2}
+                  :incomplete_content [{:type "text" :text "partial"}
+                                       {:type "tool_use" :id "toolu_1"
+                                        :name "weather" :partial_json "{\"city\":\""}]})]
+    (is (= [{:type :text :text "partial"}
+            {:type :tool-use :id "toolu_1" :name "weather"
+             :partial-json "{\"city\":\""}]
+           (:incomplete-content (beta-message->map message))))))
 
 (defn- beta-test-runner
   ([messages streams]
