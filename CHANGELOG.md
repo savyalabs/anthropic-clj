@@ -5,6 +5,12 @@ the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-29
+
+### Changed
+
+- Bump jsonista to 1.1.1.
+
 ## [2.0.0] - 2026-12-23
 
 ### Removed
