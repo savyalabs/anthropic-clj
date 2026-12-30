@@ -13,16 +13,16 @@ an explicit integration suite.
 Leiningen:
 
 ```clojure
-[net.clojars.savya/anthropic-clj "2.0.0"]
+[net.clojars.savya/anthropic-clj "2.0.1"]
 ```
 
 tools.deps:
 
 ```clojure
-net.clojars.savya/anthropic-clj {:mvn/version "2.0.0"}
+net.clojars.savya/anthropic-clj {:mvn/version "2.0.1"}
 ```
 
-Version `2.0.0` pins `com.anthropic/anthropic-java` `3.27.0`.
+Version `2.0.1` pins `com.anthropic/anthropic-java` `3.27.0`.
 
 ## Client
 
